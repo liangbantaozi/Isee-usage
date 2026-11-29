@@ -1,0 +1,139 @@
+# Xcode user/session
+xcuserdata/
+
+# Build products
+.build/
+DerivedData
+
+# Bundles / artifacts
+# Main app bundle (any variation)
+CodexBar.app/
+CodexBar *.app/
+CodexBar_*.app/
+Codexbar.app/
+# Release artifacts
+*.ipa
+*.dSYM*
+*.zip
+*.delta
+*.dmg
+*.pkg
+*.tar.gz
+*.tgz
+Icon.iconset
+debug_*.swift
+
+# Misc
+.DS_Store
+
+# Debug/analysis docs
+docs/*-analysis.md
+# Spec/plan scratch under docs (not product docs)
+docs/superpowers/
+
+# Swift Package Manager metadata (leave sources tracked)
+# Packages/
+# Package.resolved
+
+# Rust build artifacts
+rust/target/
+target/
+
+# Generated Tauri schemas from local desktop checks
+apps/desktop-tauri/src-tauri/gen/schemas/*.json
+rust/gen/schemas/*.json
+
+# Claude temp files
+tmpclaude-*
+.claude/
+.factory/
+.clawpatch/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+node_modules/
+dist/
+nul
+
+# Local scripts and env files
+.env
+.env.*
+/.local/
+# Docs children ignored generally; ADRs are product docs and stay trackable
+/docs/*
+!/docs/prometheus/
+!/docs/grafana/
+!/docs/adr/
+/docs/adr/*
+!/docs/adr/*.md
+/scripts/*
+!/scripts/win-config-tools/
+/scripts/win-config-tools/**/__pycache__/
+/scripts/win-config-tools/**/*.pyc
+/docs/ui-parity-workflow.md
+/scripts/crop_vm_preferences_proof.sh
+/scripts/fetch_vm_preferences_proof.sh
+/scripts/run_vm_provider_proof.sh
+/scripts/vm/*
+*.ps1
+!dev.ps1
+!scripts/*.ps1
+!scripts/**/*.ps1
+!/scripts/macos-windows-cross-build.sh
+!/scripts/run_vm_provider_proof.sh
+!/scripts/vm/provider_osclick_proof_unc.ps1
+!/scripts/vm/run_provider_proof_remote.sh
+!/scripts/vm/setup_syncthing_windows.ps1
+!/scripts/vm/windows_debug_relaunch.ps1
+version.env
+.stfolder-win-codexbar/
+
+# VM proof artifacts (screenshots/captures from Windows VM sessions)
+win11-*.png
+win11-*.ppm
+win11-*.json
+session1-*.png
+session1-*.txt
+*.ppm
+
+# Throwaway launch scripts
+launch-cb-nossh.cmd
+launch-cb.cmd
+launch-cb*.ps1
+run-cb.ps1
+check_windows.ps1
+
+# Stray Windows binaries (artifacts of cargo build, not source)
+codexbar.exe
+codexbar-desktop-tauri.exe
+/*.exe
+
+# Local git worktrees
+.worktrees/
+.atl/
+
+# --- Local proof-run / CI debris (untracked, keep off disk-tracking) ---
+window-state-cua-*.json
+cua-*.png
+issue241-*.png
+proof-*.png
+proof-abc-*.py
+codexbar-proof-*/
+proof-*/
+.ai-bridge/
+.freebuff/
+.zcode/
+.review/
+manifests/
+.circleci/info.yml
+target-port054/
+final-port054/
+build.log
+build-output.log
+clippy_*.txt
+fmt_*.txt
+rust_test*.txt
+tauri_test*.txt
