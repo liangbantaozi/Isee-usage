@@ -2460,14 +2460,14 @@ fn bootstrap_payload_exposes_every_provider_variant() {
         );
     }
 
-    // Deprecated providers (KimiK2, CrossModel) are soft-removed from the
-    // desktop catalog unless already enabled (upstream #2254); they are
-    // intentionally absent from the default bootstrap payload.
-    let active: Vec<ProviderId> = ProviderId::all()
-        .iter()
-        .copied()
-        .filter(|p| !p.is_deprecated())
-        .collect();
+    // IseeUsage v1 intentionally narrows the desktop catalog to the four
+    // supported providers while leaving upstream provider modules intact.
+    let active = [
+        ProviderId::Antigravity,
+        ProviderId::Codex,
+        ProviderId::Claude,
+        ProviderId::Doubao,
+    ];
 
     for provider in &active {
         let expected = provider.cli_name().to_string();
@@ -2480,7 +2480,7 @@ fn bootstrap_payload_exposes_every_provider_variant() {
     assert_eq!(
         catalog_ids.len(),
         active.len(),
-        "bootstrap catalog size drifted from the active (non-deprecated) providers"
+        "bootstrap catalog size drifted from the IseeUsage v1 allowlist"
     );
 
     // Sanity — payload must also round-trip through JSON cleanly so
@@ -2491,17 +2491,10 @@ fn bootstrap_payload_exposes_every_provider_variant() {
     assert!(encoded.contains("\"settings\""));
 }
 
-// Issue #684: the catalog size depends only on the settings passed in. A
-// deprecated provider that is still enabled (the state that made the old
-// test read 79 entries on a developer machine) is listed exactly once, and
-// building the payload twice from the same settings gives the same catalog.
+// Catalog building is deterministic and strictly bounded to the IseeUsage v1
+// 4-provider allowlist even when legacy settings contain out-of-scope entries.
 #[test]
 fn bootstrap_catalog_depends_only_on_supplied_settings() {
-    let active_count = ProviderId::all()
-        .iter()
-        .filter(|provider| !provider.is_deprecated())
-        .count();
-
     let mut settings = Settings::default();
     settings
         .enabled_providers
@@ -2518,13 +2511,20 @@ fn bootstrap_catalog_depends_only_on_supplied_settings() {
             .collect()
     };
     assert_eq!(ids(&first), ids(&second));
-    assert_eq!(first.providers.len(), active_count + 1);
     assert_eq!(
-        ids(&first)
+        ids(&first),
+        vec![
+            ProviderId::Antigravity.cli_name().to_string(),
+            ProviderId::Codex.cli_name().to_string(),
+            ProviderId::Claude.cli_name().to_string(),
+            ProviderId::Doubao.cli_name().to_string(),
+        ]
+    );
+    assert!(
+        !ids(&first)
             .iter()
-            .filter(|id| id.as_str() == ProviderId::KimiK2.cli_name())
-            .count(),
-        1
+            .any(|id| id.as_str() == ProviderId::KimiK2.cli_name()),
+        "out-of-scope providers stay hidden in IseeUsage v1"
     );
     assert!(
         !ids(&first)
