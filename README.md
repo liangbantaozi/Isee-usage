@@ -5,7 +5,8 @@
 ## 项目定位与上游基线
 
 - **产品形态**：Windows x64 单文件独立便携 `.exe`，无需安装程序，开箱即用。
-- **视觉风格**：Coldy 极寒深色美学，聚焦精简高效的托盘面板与设置体验。
+- **视觉风格**：Coldy 极寒美学（浅色「冰川雪原」+ 深色「冰岛黑沙滩」+ 低额度篝火微光告警），聚焦精简高效的托盘面板与设置体验。
+- **源码仓库**：[liangbantaozi/Isee-usage](https://github.com/liangbantaozi/Isee-usage)
 - **上游来源**：
   - Windows 桌面端基线：[nesszer/Win-CodexBar](https://github.com/nesszer/Win-CodexBar)
   - 原始 macOS 项目：[steipete/CodexBar](https://github.com/steipete/CodexBar)
@@ -32,7 +33,7 @@
 
 ## 下载与校验
 
-前往本仓库的 **GitHub Releases** 页面下载对应版本资产：
+前往本仓库的 [GitHub Releases](https://github.com/liangbantaozi/Isee-usage/releases) 页面下载对应版本资产：
 
 - 便携程序：`IseeUsage-<version>-windows-x64-portable.exe`
 - 校验文件：`IseeUsage-<version>-windows-x64-portable.exe.sha256`
