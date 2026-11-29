@@ -102,8 +102,8 @@ impl Drop for LoginDirectory {
 }
 
 fn login_root() -> io::Result<PathBuf> {
-    dirs::config_dir()
-        .map(|dir| dir.join("CodexBar/claude-accounts/logins"))
+    crate::logging::config_root()
+        .map(|dir| dir.join("claude-accounts/logins"))
         .ok_or_else(|| io::Error::other("Configuration directory not found."))
 }
 

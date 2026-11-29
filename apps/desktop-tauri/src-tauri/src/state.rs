@@ -122,6 +122,9 @@ pub struct AppState {
     pub tray_anchor: Option<TrayAnchor>,
     pub provider_cache: Vec<ProviderUsageSnapshot>,
     pub transient_provider_failure_counts: HashMap<ProviderId, u8>,
+    /// Per-provider rate-limit backoff deadline `(until, consecutive_hits)`.
+    /// Prevents hammering providers that returned HTTP 429 / rate-limit errors.
+    pub rate_limit_backoff_until: HashMap<ProviderId, (std::time::Instant, u8)>,
     /// Live session behind each provider's cached good snapshot, for
     /// owner-checked last-good retention. In memory only.
     pub last_good_owners: HashMap<ProviderId, codexbar::core::LastGoodOwner>,
@@ -200,6 +203,7 @@ impl AppState {
             tray_anchor: None,
             provider_cache: Vec::new(),
             transient_provider_failure_counts: HashMap::new(),
+            rate_limit_backoff_until: HashMap::new(),
             last_good_owners: HashMap::new(),
             provider_cache_updated_at: None,
             provider_cache_updated_at_by_provider: HashMap::new(),

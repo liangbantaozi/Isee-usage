@@ -4,8 +4,12 @@ use super::*;
 fn test_settings_default() {
     let settings = Settings::default();
     assert_eq!(settings.preferred_currency_code, "AUTO");
-    assert!(settings.enabled_providers.contains("claude"));
+    assert!(settings.enabled_providers.contains("antigravity"));
     assert!(settings.enabled_providers.contains("codex"));
+    assert!(settings.enabled_providers.contains("claude"));
+    assert!(settings.enabled_providers.contains("doubao"));
+    assert_eq!(settings.enabled_providers.len(), 4);
+    assert!(!settings.powertoys_status_pipe_enabled);
     assert_eq!(settings.refresh_interval_secs, 300);
     assert!(settings.show_notifications);
     assert_eq!(

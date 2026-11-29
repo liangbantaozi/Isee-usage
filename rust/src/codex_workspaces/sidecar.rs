@@ -51,13 +51,10 @@ impl WorkspaceUsageSidecar {
         Self { path }
     }
 
-    /// Default: `%LOCALAPPDATA%\CodexBar\local-usage\codex-workspaces-v1.sqlite`.
+    /// Default: `<data_root>/cache/local-usage/codex-workspaces-v1.sqlite`.
     pub fn default_path() -> Option<PathBuf> {
-        dirs::data_local_dir().map(|root| {
-            root.join("CodexBar")
-                .join("local-usage")
-                .join("codex-workspaces-v1.sqlite")
-        })
+        crate::logging::cache_root()
+            .map(|root| root.join("local-usage").join("codex-workspaces-v1.sqlite"))
     }
 
     pub fn path(&self) -> &Path {

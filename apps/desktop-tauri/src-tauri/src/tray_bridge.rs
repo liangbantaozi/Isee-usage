@@ -16,6 +16,9 @@ use crate::tray_menu::build_tray_menu;
 use crate::tray_menu::{MenuState, TrayMenuEntry, build_tray_menu_with};
 use crate::tray_presentation::{TrayPresentationPlan, headline_window};
 
+const TRAY_ID: &str = "iseeusage-main";
+const TRAY_BRAND_TITLE: &str = "IseeUsage";
+
 #[derive(Debug, Clone, Copy)]
 struct MonitorScaleInfo {
     physical_x: i32,
@@ -213,9 +216,9 @@ pub fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     let icon_bytes = include_bytes!("../../../../rust/icons/icon.png");
     let icon = Image::from_bytes(icon_bytes)?;
 
-    let _tray = TrayIconBuilder::with_id("codexbar-main")
+    let _tray = TrayIconBuilder::with_id(TRAY_ID)
         .icon(icon)
-        .tooltip("CodexBar Desktop")
+        .tooltip(TRAY_BRAND_TITLE)
         .menu(&menu)
         .show_menu_on_left_click(false)
         .on_tray_icon_event(|tray, event| {
@@ -349,7 +352,7 @@ pub(crate) fn rebuild_tray_menu(app: &AppHandle) {
         vec![]
     };
     if let Ok(menu) = build_native_tray_menu(app, &catalog, &status_labels)
-        && let Some(tray) = app.tray_by_id("codexbar-main")
+        && let Some(tray) = app.tray_by_id(TRAY_ID)
     {
         let _ = tray.set_menu(Some(menu));
     }
@@ -369,7 +372,7 @@ pub fn update_tray_status_items(
         .status_labels(settings.ui_language);
 
     if let Ok(menu) = build_native_tray_menu(app, &catalog, &status_labels)
-        && let Some(tray) = app.tray_by_id("codexbar-main")
+        && let Some(tray) = app.tray_by_id(TRAY_ID)
     {
         let _ = tray.set_menu(Some(menu));
     }
@@ -400,7 +403,7 @@ pub fn update_tray_icon_and_tooltip(
     app: &AppHandle,
     snapshots: &[crate::commands::ProviderUsageSnapshot],
 ) {
-    let Some(tray) = app.tray_by_id("codexbar-main") else {
+    let Some(tray) = app.tray_by_id(TRAY_ID) else {
         return;
     };
 
@@ -425,7 +428,7 @@ fn build_tooltip(
     use codexbar::locale::{LocaleKey, get_text};
 
     if snapshots.is_empty() {
-        return "CodexBar Desktop".to_string();
+        return TRAY_BRAND_TITLE.to_string();
     }
 
     let error_label = get_text(lang, LocaleKey::TrayStatusRowError);
@@ -441,7 +444,7 @@ fn build_tooltip(
         lines.push(status);
     }
 
-    format!("CodexBar\n{}", lines.join("\n"))
+    format!("{TRAY_BRAND_TITLE}\n{}", lines.join("\n"))
 }
 
 fn truncate_tooltip_text(text: &str, max_chars: usize) -> String {
@@ -839,7 +842,7 @@ mod tests {
 
         assert_eq!(
             tooltip,
-            "CodexBar\nClaude: 13% • Resets in 2h 05m\nCodex: 8% • Resets in 4h 10m"
+            "IseeUsage\nClaude: 13% • Resets in 2h 05m\nCodex: 8% • Resets in 4h 10m"
         );
     }
 
@@ -855,7 +858,7 @@ mod tests {
 
         let tooltip = build_tooltip(&[codex], codexbar::settings::Language::English);
 
-        assert_eq!(tooltip, "CodexBar\nCodex: 16% • Resets in 3d 17h");
+        assert_eq!(tooltip, "IseeUsage\nCodex: 16% • Resets in 3d 17h");
     }
 
     #[test]

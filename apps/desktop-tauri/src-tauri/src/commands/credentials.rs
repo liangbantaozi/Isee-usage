@@ -42,6 +42,8 @@ pub struct AppInfoBridge {
     pub build_number: String,
     pub update_channel: String,
     pub tagline: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub data_dir: Option<String>,
 }
 
 #[tauri::command]

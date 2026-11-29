@@ -10,18 +10,53 @@
 //! process never blocks the other process's rotation on Windows.
 
 use std::io::Write as _;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 use tracing_subscriber::{EnvFilter, fmt, prelude::*};
+
+/// Environment variable overriding the portable data root directory.
+pub const DATA_DIR_ENV: &str = "ISEEUSAGE_DATA_DIR";
 
 /// Convert a displayable error into a frontend/log-safe message.
 pub fn safe_error_message(err: impl std::fmt::Display) -> String {
     crate::core::SecretRedactor::redact(&err.to_string())
 }
 
+fn resolve_portable_data_root(
+    env_override: Option<&str>,
+    current_exe: Option<&Path>,
+) -> Option<PathBuf> {
+    if let Some(raw) = env_override {
+        let trimmed = raw.trim();
+        if !trimmed.is_empty() {
+            return Some(PathBuf::from(trimmed));
+        }
+    }
+    current_exe
+        .and_then(Path::parent)
+        .filter(|dir| !dir.as_os_str().is_empty())
+        .map(|dir| dir.join("data"))
+}
+
+/// Resolve the portable application data root.
+///
+/// Precedence:
+/// 1. `ISEEUSAGE_DATA_DIR` environment variable (when non-empty after trimming)
+/// 2. `<current_exe_dir>/data`
+pub fn portable_data_root() -> Option<PathBuf> {
+    let env_override = std::env::var(DATA_DIR_ENV).ok();
+    let current_exe = std::env::current_exe().ok();
+    resolve_portable_data_root(env_override.as_deref(), current_exe.as_deref())
+}
+
 /// Canonical application config root that hosts the settings file and logs.
 pub fn config_root() -> Option<PathBuf> {
-    dirs::config_dir().map(|p| p.join("CodexBar"))
+    portable_data_root()
+}
+
+/// Canonical application cache root (`<data_root>/cache`).
+pub fn cache_root() -> Option<PathBuf> {
+    portable_data_root().map(|root| root.join("cache"))
 }
 
 /// Settings directory that hosts the app settings file (also the log root).
@@ -351,5 +386,41 @@ mod tests {
             recorded.contains("frame 0"),
             "backtrace expected: {recorded}"
         );
+    }
+
+    #[test]
+    fn portable_data_root_prefers_env_override_over_exe_dir() {
+        let exe = Path::new("/portable/IseeUsage/IseeUsage.exe");
+        let resolved = resolve_portable_data_root(Some("  /custom/data-root  "), Some(exe));
+        assert_eq!(resolved, Some(PathBuf::from("/custom/data-root")));
+    }
+
+    #[test]
+    fn portable_data_root_falls_back_to_exe_sibling_data_dir() {
+        let exe = Path::new("/portable/IseeUsage/IseeUsage.exe");
+        let resolved = resolve_portable_data_root(Some("   "), Some(exe));
+        assert_eq!(resolved, Some(PathBuf::from("/portable/IseeUsage/data")));
+
+        let resolved_none = resolve_portable_data_root(None, Some(exe));
+        assert_eq!(
+            resolved_none,
+            Some(PathBuf::from("/portable/IseeUsage/data"))
+        );
+    }
+
+    #[test]
+    fn portable_data_root_returns_none_without_env_or_valid_exe_parent() {
+        assert_eq!(resolve_portable_data_root(None, None), None);
+        assert_eq!(
+            resolve_portable_data_root(Some(""), Some(Path::new("IseeUsage.exe"))),
+            None
+        );
+    }
+
+    #[test]
+    fn cache_root_is_nested_under_config_root() {
+        let config = config_root().expect("portable config_root");
+        let cache = cache_root().expect("portable cache_root");
+        assert_eq!(cache, config.join("cache"));
     }
 }

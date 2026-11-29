@@ -200,10 +200,14 @@ fn provider_catalog_preserves_partial_config_order() {
     assert_eq!(
         catalog
             .iter()
-            .take(3)
-            .map(|provider| provider.id.as_str())
+            .map(|provider| (provider.id.as_str(), provider.display_name.as_str()))
             .collect::<Vec<_>>(),
-        vec!["gemini", "claude", "codex"]
+        vec![
+            ("antigravity", "Antigravity"),
+            ("codex", "Codex"),
+            ("claude", "Claude Code"),
+            ("doubao", "豆包工作"),
+        ]
     );
 }
 
@@ -229,10 +233,9 @@ fn settings_snapshot_preserves_partial_config_order_for_enabled_providers() {
             .as_array()
             .unwrap()
             .iter()
-            .take(3)
             .map(|value| value.as_str().unwrap())
             .collect::<Vec<_>>(),
-        vec!["gemini", "claude", "codex"],
+        vec!["antigravity", "codex", "claude", "doubao"],
     );
     assert_eq!(
         snapshot["enabledProviders"]
@@ -241,7 +244,7 @@ fn settings_snapshot_preserves_partial_config_order_for_enabled_providers() {
             .iter()
             .map(|value| value.as_str().unwrap())
             .collect::<Vec<_>>(),
-        vec!["gemini", "claude", "codex"],
+        vec!["codex", "claude"],
     );
     assert_eq!(snapshot["trayPanelAlwaysOnTop"], false);
 }

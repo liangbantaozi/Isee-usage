@@ -200,9 +200,9 @@ pub fn ambient_home() -> io::Result<PathBuf> {
 
 impl AccountManager {
     pub fn new() -> io::Result<Self> {
-        let root = dirs::config_dir()
+        let root = crate::logging::config_root()
             .ok_or_else(|| io::Error::other("Configuration directory not found."))?
-            .join("CodexBar/grok-accounts");
+            .join("grok-accounts");
         Ok(Self {
             ambient_auth: ambient_home()?.join("auth.json"),
             root,

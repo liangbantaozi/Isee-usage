@@ -1,0 +1,205 @@
+name: Build Portable Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Portable package version (e.g. 0.1.0; defaults to tauri.conf.json version)'
+        required: false
+        default: ''
+        type: string
+      publish_release:
+        description: 'Create or update a GitHub Release with the portable .exe and .sha256'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-portable-release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build-and-release:
+    name: Build Windows x64 Portable Release
+    runs-on: windows-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Remove unused preinstalled Rust targets
+        shell: pwsh
+        run: rustup target remove x86_64-pc-windows-gnu i686-pc-windows-msvc
+        continue-on-error: true
+
+      - name: Setup Rust stable (MSVC)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+          components: rustfmt, clippy
+
+      - name: Cache Cargo artifacts
+        uses: Swatinem/rust-cache@v2
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          package_json_file: apps/desktop-tauri/package.json
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24.18.0
+          cache: pnpm
+          cache-dependency-path: apps/desktop-tauri/pnpm-lock.yaml
+
+      - name: Install frontend dependencies
+        shell: pwsh
+        run: pnpm --dir apps/desktop-tauri install --frozen-lockfile
+
+      - name: Run frontend tests
+        shell: pwsh
+        run: pnpm --dir apps/desktop-tauri test
+
+      - name: Build frontend
+        shell: pwsh
+        run: pnpm --dir apps/desktop-tauri run build
+
+      - name: Run Rust backend tests
+        shell: pwsh
+        run: cargo test --manifest-path rust/Cargo.toml
+
+      - name: Run Tauri shell tests
+        shell: pwsh
+        run: cargo test --manifest-path apps/desktop-tauri/src-tauri/Cargo.toml
+
+      - name: Run Rust Clippy checks
+        shell: pwsh
+        run: |
+          cargo clippy --manifest-path rust/Cargo.toml --all-targets -- -D warnings
+          cargo clippy --manifest-path apps/desktop-tauri/src-tauri/Cargo.toml --all-targets -- -D warnings
+
+      - name: Build Tauri Release binary
+        shell: pwsh
+        run: pnpm --dir apps/desktop-tauri run tauri:build
+
+      - name: Package portable executable and SHA-256
+        id: package
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+
+          $rawVersion = ''
+          if ('${{ github.ref_type }}' -eq 'tag') {
+            $rawVersion = '${{ github.ref_name }}'
+          } elseif (-not [string]::IsNullOrWhiteSpace('${{ inputs.version }}')) {
+            $rawVersion = '${{ inputs.version }}'
+          } else {
+            $tauriConf = Get-Content -LiteralPath 'apps/desktop-tauri/src-tauri/tauri.conf.json' -Raw -Encoding UTF8 | ConvertFrom-Json
+            $rawVersion = [string]$tauriConf.version
+          }
+
+          $version = $rawVersion.Trim() -replace '^[vV]', ''
+          if ([string]::IsNullOrWhiteSpace($version)) {
+            throw 'Resolved version is empty.'
+          }
+
+          $tag = if ('${{ github.ref_type }}' -eq 'tag') {
+            '${{ github.ref_name }}'
+          } else {
+            "v$version"
+          }
+
+          powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File scripts/package-portable.ps1 -Version $version -OutputDir release
+
+          $artifactName = "IseeUsage-$version-windows-x64-portable.exe"
+          $exePath = "release/$artifactName"
+          $shaPath = "release/$artifactName.sha256"
+
+          if (-not (Test-Path -LiteralPath $exePath)) {
+            throw "Expected portable executable missing: $exePath"
+          }
+          if (-not (Test-Path -LiteralPath $shaPath)) {
+            throw "Expected SHA-256 file missing: $shaPath"
+          }
+
+          "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "artifact_name=$artifactName" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "exe_path=$exePath" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "sha_path=$shaPath" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
+      - name: Upload portable workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: IseeUsage-${{ steps.package.outputs.version }}-windows-x64-portable
+          path: |
+            ${{ steps.package.outputs.exe_path }}
+            ${{ steps.package.outputs.sha_path }}
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v') || inputs.publish_release == true
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+
+          $repo = '${{ github.repository }}'
+          $tag = '${{ steps.package.outputs.tag }}'
+          $version = '${{ steps.package.outputs.version }}'
+          $exePath = '${{ steps.package.outputs.exe_path }}'
+          $shaPath = '${{ steps.package.outputs.sha_path }}'
+          $shaContent = (Get-Content -LiteralPath $shaPath -Raw -Encoding UTF8).Trim()
+          $bt = '`'
+          $fence = '```'
+
+          $notes = @"
+          ## IseeUsage $tag (Windows x64 独立便携版)
+
+          Coldy 极寒美学风格的 Windows x64 独立便携 AI 额度监控托盘应用，基于 ${bt}nesszer/Win-CodexBar${bt} 与 ${bt}steipete/CodexBar${bt}（固定基线 ${bt}v0.70.0${bt} / ${bt}f0b45ed422513eaf3e58ef0e321e1b02424547be${bt}）。
+
+          ### 四平台支持状态
+
+          | 平台 | 当前状态 | 说明 |
+          | --- | --- | --- |
+          | **Antigravity** | 已接通 | 支持本地探测与实时额度展示 |
+          | **Codex** | 已接通 | 支持本地 CLI / 凭据探测与额度展示 |
+          | **Claude Code** | 已接入（上游链路 + 兜底入口） | 复用上游探测链路，并提供官方额度页快捷兜底入口 |
+          | **豆包工作个人版** | 自动读取未通过（提供官方入口） | 自动读取暂未通过，界面明确标示并提供官方额度页直达入口 |
+
+          ### 便携运行与隔离说明
+
+          - 无需安装，直接运行 ${bt}IseeUsage-$version-windows-x64-portable.exe${bt}。
+          - 应用配置与 WebView2 用户数据隔离保存在可执行文件同级的 ${bt}.\data\${bt} 目录，不写入 C 盘用户目录，可与原版 Win-CodexBar 安全共存。
+
+          ### SHA-256 校验
+
+          ${fence}text
+          $shaContent
+          ${fence}
+          "@
+
+          $notesPath = 'release/RELEASE_NOTES.md'
+          $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+          [System.IO.File]::WriteAllText($notesPath, $notes, $utf8NoBom)
+
+          gh release view $tag --repo $repo *> $null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $tag $exePath $shaPath --repo $repo --clobber
+            gh release edit $tag --repo $repo --title "IseeUsage $tag" --notes-file $notesPath
+          } else {
+            gh release create $tag $exePath $shaPath --repo $repo --title "IseeUsage $tag" --notes-file $notesPath
+          }

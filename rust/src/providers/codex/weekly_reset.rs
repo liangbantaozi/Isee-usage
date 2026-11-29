@@ -193,7 +193,7 @@ pub(super) fn save(scope: &str, state: &AccountState) {
 }
 
 fn state_path() -> Option<PathBuf> {
-    dirs::data_local_dir().map(|root| root.join("CodexBar").join("codex-weekly-reset-v1.json"))
+    crate::logging::cache_root().map(|root| root.join("codex-weekly-reset-v1.json"))
 }
 
 pub(super) fn inventory(

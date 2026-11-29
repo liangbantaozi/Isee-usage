@@ -7,6 +7,7 @@ use async_trait::async_trait;
 use chrono::{DateTime, TimeZone, Utc};
 use reqwest::Client;
 use serde::Deserialize;
+#[cfg(test)]
 use serde_json::json;
 use std::path::PathBuf;
 use std::process::Command;
@@ -18,15 +19,12 @@ use crate::core::{
     sha256_hex,
 };
 
-const DOUBAO_API_URL: &str = "https://ark.cn-beijing.volces.com/api/coding/v3/chat/completions";
+pub const DOUBAO_CAMPAIGN_URL: &str = "https://www.doubao.com/member/campaign";
+pub const DOUBAO_PERSONAL_UNAVAILABLE_MESSAGE: &str =
+    "自动读取未通过：豆包工作个人版暂未开放本地只读接口，请点击打开官方额度页查看";
+
 const DOUBAO_CODING_PLAN_URL: &str =
     "https://open.volcengineapi.com/?Action=GetCodingPlanUsage&Version=2024-01-01";
-const DOUBAO_CREDENTIAL_TARGET: &str = "codexbar-doubao";
-const PROBE_MODELS: &[&str] = &[
-    "doubao-seed-2.0-code",
-    "doubao-1.5-pro-32k",
-    "doubao-lite-32k",
-];
 
 pub struct DoubaoProvider {
     metadata: ProviderMetadata,
@@ -43,11 +41,9 @@ impl DoubaoProvider {
                 weekly_label: "Usage",
                 supports_opus: false,
                 supports_credits: false,
-                default_enabled: false,
+                default_enabled: true,
                 is_primary: false,
-                dashboard_url: Some(
-                    "https://console.volcengine.com/ark/region:ark+cn-beijing/usage",
-                ),
+                dashboard_url: Some(DOUBAO_CAMPAIGN_URL),
                 status_page_url: None,
                 tertiary_label_key: None,
             },
@@ -56,39 +52,6 @@ impl DoubaoProvider {
                 .build()
                 .unwrap_or_else(|_| Client::new()),
         }
-    }
-
-    fn api_key(api_key: Option<&str>) -> Result<String, ProviderError> {
-        resolve_api_key(
-            api_key,
-            DOUBAO_CREDENTIAL_TARGET,
-            &["ARK_API_KEY", "DOUBAO_API_KEY", "VOLCENGINE_API_KEY"],
-        )
-    }
-
-    fn coding_plan_credentials(api_key: Option<&str>) -> Option<DoubaoCodingPlanCredentials> {
-        api_key
-            .and_then(DoubaoCodingPlanCredentials::parse)
-            .or_else(DoubaoCodingPlanCredentials::from_env)
-    }
-
-    async fn fetch_api(&self, api_key: &str) -> Result<UsageSnapshot, ProviderError> {
-        let mut last_error = None;
-        for model in PROBE_MODELS {
-            match self.probe(api_key, model).await {
-                Ok(result) => {
-                    return Ok(self
-                        .confirm_ambiguous_zero_remaining(api_key, model, result)
-                        .await);
-                }
-                Err(error @ ProviderError::AuthRequired) => return Err(error),
-                Err(error) => {
-                    last_error = Some(error);
-                }
-            }
-        }
-        Err(last_error
-            .unwrap_or_else(|| ProviderError::Other("All Doubao probe models failed".into())))
     }
 
     async fn fetch_coding_plan(
@@ -124,70 +87,9 @@ impl DoubaoProvider {
 
         Ok(coding_plan_snapshot(decode_coding_plan_usage(&bytes)?))
     }
-
-    async fn confirm_ambiguous_zero_remaining(
-        &self,
-        api_key: &str,
-        model: &str,
-        initial: DoubaoProbeResult,
-    ) -> UsageSnapshot {
-        if !initial.has_ambiguous_zero_remaining() {
-            return initial.snapshot;
-        }
-
-        match self.probe(api_key, model).await {
-            Ok(confirmation) if confirmation.status == reqwest::StatusCode::TOO_MANY_REQUESTS => {
-                initial.snapshot
-            }
-            Ok(confirmation) if confirmation.has_ambiguous_zero_remaining() => snapshot_from_parts(
-                confirmation.remaining,
-                confirmation.limit,
-                confirmation.resets_at,
-                confirmation.total_tokens,
-                false,
-            ),
-            Ok(confirmation) => confirmation.snapshot,
-            Err(error) => {
-                tracing::warn!(
-                    "Doubao zero-remaining confirmation failed; preserving initial exhausted state: {error}"
-                );
-                initial.snapshot
-            }
-        }
-    }
-
-    async fn probe(&self, api_key: &str, model: &str) -> Result<DoubaoProbeResult, ProviderError> {
-        let response = self
-            .client
-            .post(DOUBAO_API_URL)
-            .bearer_auth(api_key)
-            .header("Accept", "application/json")
-            .header("Content-Type", "application/json")
-            .json(&json!({
-                "model": model,
-                "max_tokens": 1,
-                "messages": [{"role": "user", "content": "hi"}],
-            }))
-            .send()
-            .await?;
-
-        if response.status() == reqwest::StatusCode::UNAUTHORIZED {
-            return Err(ProviderError::AuthRequired);
-        }
-
-        let status = response.status();
-        if status != reqwest::StatusCode::OK && status != reqwest::StatusCode::TOO_MANY_REQUESTS {
-            return Err(ProviderError::Other(format!(
-                "Doubao probe model {model} returned status {status}"
-            )));
-        }
-
-        let headers = response.headers().clone();
-        let body: serde_json::Value = response.json().await.unwrap_or_else(|_| json!({}));
-        Ok(probe_result_from_response(status, &headers, &body))
-    }
 }
 
+#[cfg(test)]
 #[derive(Debug)]
 struct DoubaoProbeResult {
     snapshot: UsageSnapshot,
@@ -199,6 +101,7 @@ struct DoubaoProbeResult {
     request_limits_reliable: bool,
 }
 
+#[cfg(test)]
 impl DoubaoProbeResult {
     fn has_ambiguous_zero_remaining(&self) -> bool {
         self.status == reqwest::StatusCode::OK
@@ -208,6 +111,7 @@ impl DoubaoProbeResult {
     }
 }
 
+#[cfg(test)]
 fn probe_result_from_response(
     status: reqwest::StatusCode,
     headers: &reqwest::header::HeaderMap,
@@ -245,6 +149,7 @@ fn probe_result_from_response(
     }
 }
 
+#[cfg(test)]
 fn snapshot_from_parts(
     remaining: Option<i64>,
     limit: Option<i64>,
@@ -283,6 +188,7 @@ fn snapshot_from_parts(
     UsageSnapshot::new(window)
 }
 
+#[cfg(test)]
 fn int_header(headers: &reqwest::header::HeaderMap, name: &str) -> Option<i64> {
     headers
         .get(name)
@@ -290,6 +196,7 @@ fn int_header(headers: &reqwest::header::HeaderMap, name: &str) -> Option<i64> {
         .and_then(|value| value.parse::<i64>().ok())
 }
 
+#[cfg(test)]
 fn string_header(headers: &reqwest::header::HeaderMap, name: &str) -> Option<String> {
     headers
         .get(name)
@@ -297,6 +204,7 @@ fn string_header(headers: &reqwest::header::HeaderMap, name: &str) -> Option<Str
         .map(|value| value.to_string())
 }
 
+#[cfg(test)]
 fn parse_reset_time(value: String) -> Option<DateTime<Utc>> {
     let trimmed = value.trim();
     if let Ok(ts) = trimmed.parse::<i64>() {
@@ -315,21 +223,6 @@ struct DoubaoCodingPlanCredentials {
 }
 
 impl DoubaoCodingPlanCredentials {
-    fn from_env() -> Option<Self> {
-        let access_key_id = cleaned_env("VOLCENGINE_ACCESS_KEY_ID")
-            .or_else(|| cleaned_env("DOUBAO_ACCESS_KEY_ID"))?;
-        let secret_access_key = cleaned_env("VOLCENGINE_SECRET_ACCESS_KEY")
-            .or_else(|| cleaned_env("DOUBAO_SECRET_ACCESS_KEY"))?;
-        let region = cleaned_env("VOLCENGINE_REGION")
-            .or_else(|| cleaned_env("DOUBAO_REGION"))
-            .unwrap_or_else(|| "cn-beijing".to_string());
-        Some(Self {
-            access_key_id,
-            secret_access_key,
-            region,
-        })
-    }
-
     fn parse(raw: &str) -> Option<Self> {
         let trimmed = raw.trim();
         if trimmed.starts_with('{') {
@@ -372,13 +265,6 @@ impl DoubaoCodingPlanCredentials {
         }
         None
     }
-}
-
-fn cleaned_env(name: &str) -> Option<String> {
-    std::env::var(name)
-        .ok()
-        .map(|value| value.trim().to_string())
-        .filter(|value| !value.is_empty())
 }
 
 fn string_key(value: &serde_json::Value, keys: &[&str]) -> Option<String> {
@@ -915,48 +801,32 @@ impl Provider for DoubaoProvider {
     }
 
     async fn fetch_usage(&self, ctx: &FetchContext) -> Result<ProviderFetchResult, ProviderError> {
-        if ctx.token_account_isolated
-            && ctx.token_account_kind == Some(crate::core::TokenAccountKind::ApiKey)
-        {
-            let api_key = selected_ark_api_key(ctx)?;
-            return Ok(ProviderFetchResult::new(
-                self.fetch_api(&api_key).await?,
-                "api",
-            ));
-        }
         match ctx.source_mode {
             SourceMode::Auto | SourceMode::OAuth => {
-                if let Some(credentials) = Self::coding_plan_credentials(ctx.api_key.as_deref()) {
+                // Only honor explicit read-only Volcengine Coding Plan credentials.
+                // Never send chat-completion probe requests, check-ins, or read
+                // unauthorized browser cookies for Doubao Personal.
+                if let Some(credentials) = ctx
+                    .api_key
+                    .as_deref()
+                    .and_then(DoubaoCodingPlanCredentials::parse)
+                {
                     return Ok(ProviderFetchResult::new(
                         self.fetch_coding_plan(&credentials).await?,
                         "coding-plan",
                     ));
                 }
-                // Prefer arkcli when available so Agent Plan / team quotas surface
-                // without signed API credentials (upstream 0.45).
-                if resolve_arkcli_binary().is_some() {
-                    match fetch_arkcli_usage() {
-                        Ok(snap) => return Ok(ProviderFetchResult::new(snap, "arkcli")),
-                        Err(ProviderError::AuthRequired) => {
-                            return Err(ProviderError::AuthRequired);
-                        }
-                        Err(ProviderError::NotInstalled(_)) => {}
-                        Err(_) => {
-                            // Fall through to request-header probe if configured.
-                        }
-                    }
-                }
-                let api_key = Self::api_key(ctx.api_key.as_deref())?;
-                Ok(ProviderFetchResult::new(
-                    self.fetch_api(&api_key).await?,
-                    "api",
+                Err(ProviderError::NotInstalled(
+                    DOUBAO_PERSONAL_UNAVAILABLE_MESSAGE.into(),
                 ))
             }
             SourceMode::Cli => {
                 let snap = fetch_arkcli_usage()?;
                 Ok(ProviderFetchResult::new(snap, "arkcli"))
             }
-            SourceMode::Web => Err(ProviderError::UnsupportedSource(ctx.source_mode)),
+            SourceMode::Web => Err(ProviderError::NotInstalled(
+                DOUBAO_PERSONAL_UNAVAILABLE_MESSAGE.into(),
+            )),
         }
     }
 
@@ -973,7 +843,10 @@ impl Provider for DoubaoProvider {
     /// keeps the default sign-in mapping.
     fn error_state_kind(&self, error: &ProviderError) -> crate::core::ProviderStateKind {
         match error {
-            ProviderError::NotInstalled(msg) if msg.contains("arkcli was not found") => {
+            ProviderError::NotInstalled(msg)
+                if msg.contains("arkcli was not found")
+                    || msg == DOUBAO_PERSONAL_UNAVAILABLE_MESSAGE =>
+            {
                 crate::core::ProviderStateKind::LocalRuntimeOffline
             }
             _ => error.state_kind(),
@@ -981,6 +854,7 @@ impl Provider for DoubaoProvider {
     }
 }
 
+#[cfg(test)]
 fn selected_ark_api_key(ctx: &FetchContext) -> Result<String, ProviderError> {
     ctx.api_key
         .as_deref()
@@ -988,35 +862,6 @@ fn selected_ark_api_key(ctx: &FetchContext) -> Result<String, ProviderError> {
         .filter(|key| !key.is_empty())
         .map(str::to_string)
         .ok_or(ProviderError::AuthRequired)
-}
-
-fn resolve_api_key(
-    explicit: Option<&str>,
-    credential_target: &str,
-    env_names: &[&str],
-) -> Result<String, ProviderError> {
-    if let Some(key) = explicit
-        && !key.trim().is_empty()
-    {
-        return Ok(key.trim().to_string());
-    }
-    if let Ok(entry) = keyring::Entry::new(credential_target, "api_key")
-        && let Ok(key) = entry.get_password()
-        && !key.trim().is_empty()
-    {
-        return Ok(key);
-    }
-    for env in env_names {
-        if let Ok(key) = std::env::var(env)
-            && !key.trim().is_empty()
-        {
-            return Ok(key);
-        }
-    }
-    Err(ProviderError::NotInstalled(format!(
-        "API key not found. Set {} in Preferences or environment.",
-        env_names.join(" / ")
-    )))
 }
 
 #[cfg(test)]
@@ -1251,6 +1096,28 @@ mod tests {
                 "API key not found. Set ARK_API_KEY in Preferences or environment.".into(),
             )),
             crate::core::ProviderStateKind::NeedsAuthentication
+        );
+    }
+
+    #[tokio::test]
+    async fn doubao_personal_default_degrades_honestly_with_campaign_url() {
+        let provider = DoubaoProvider::new();
+        assert_eq!(provider.metadata().dashboard_url, Some(DOUBAO_CAMPAIGN_URL));
+        assert!(provider.metadata().default_enabled);
+
+        let err = provider
+            .fetch_usage(&FetchContext::default())
+            .await
+            .unwrap_err();
+        match &err {
+            ProviderError::NotInstalled(msg) => {
+                assert_eq!(msg, DOUBAO_PERSONAL_UNAVAILABLE_MESSAGE);
+            }
+            other => panic!("expected honest NotInstalled degradation, got {other:?}"),
+        }
+        assert_eq!(
+            provider.error_state_kind(&err),
+            crate::core::ProviderStateKind::LocalRuntimeOffline
         );
     }
 }

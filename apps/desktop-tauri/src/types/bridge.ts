@@ -922,6 +922,7 @@ export interface AppInfoBridge {
   buildNumber: string;
   updateChannel: string;
   tagline: string;
+  dataDir?: string | null;
 }
 
 // ── Chart data types ─────────────────────────────────────────────────

@@ -999,9 +999,9 @@ impl JsonlScanner {
         let _truncated_tmp = fs::File::create(&tmp_path).and_then(|f| f.set_len(0));
     }
 
-    /// Default on-disk cache root: `%LOCALAPPDATA%\CodexBar` (via `dirs::cache_dir`).
+    /// Default on-disk cache root: `<data_root>/cache`.
     pub fn default_cache_root() -> Option<PathBuf> {
-        dirs::cache_dir().map(|d| d.join("CodexBar"))
+        crate::logging::cache_root()
     }
 
     fn cache_path(provider: ProviderId, cache_root: Option<&Path>) -> PathBuf {

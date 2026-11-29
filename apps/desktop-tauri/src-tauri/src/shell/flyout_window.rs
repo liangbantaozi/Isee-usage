@@ -121,7 +121,7 @@ pub fn open_or_focus(
     let url = WebviewUrl::App("index.html?window=flyout".into());
 
     let mut builder = tauri::WebviewWindowBuilder::new(app, FLYOUT_LABEL, url)
-        .title("CodexBar")
+        .title("IseeUsage")
         .inner_size(width, height)
         .decorations(props.decorations)
         .shadow(false)

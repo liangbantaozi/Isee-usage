@@ -207,7 +207,7 @@ pub fn persist_recorded_windows(
         // process-local (no identifier is invented).
         return Ok(());
     }
-    let Some(config_root) = dirs::config_dir().map(|root| root.join("CodexBar")) else {
+    let Some(config_root) = crate::logging::config_root() else {
         return Ok(());
     };
     let mut series = Vec::new();
@@ -241,8 +241,7 @@ pub fn load_persisted_series(
     if key.is_empty() {
         return Vec::new();
     }
-    dirs::config_dir()
-        .map(|root| root.join("CodexBar"))
+    crate::logging::config_root()
         .and_then(|config_root| {
             load_series(&config_root, provider_id, &key)
                 .map_err(|error| tracing::debug!(%error, "quota burndown load failed"))

@@ -151,9 +151,7 @@ fn sessions_root() -> PathBuf {
 }
 
 fn cache_root() -> PathBuf {
-    dirs::cache_dir()
-        .unwrap_or_else(|| PathBuf::from("."))
-        .join("CodexBar")
+    crate::logging::cache_root().unwrap_or_else(|| PathBuf::from("."))
 }
 
 fn day_window(days: u32) -> (String, String) {

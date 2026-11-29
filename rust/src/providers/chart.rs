@@ -136,7 +136,7 @@ fn load_and_persist_reset_observations(
     live_window: Option<&RateWindow>,
     now: DateTime<Utc>,
 ) -> Vec<ClaudeQuotaResetObservation> {
-    let Some(config_root) = dirs::config_dir().map(|root| root.join("CodexBar")) else {
+    let Some(config_root) = crate::logging::config_root() else {
         return Vec::new();
     };
     let Some(reset_at) = live_window.and_then(|window| window.resets_at) else {
@@ -170,7 +170,7 @@ fn load_and_persist_codex_reset_observations(
     let Some(reset_at) = live_window.resets_at else {
         return Vec::new();
     };
-    let config_root = match dirs::config_dir().map(|root| root.join("CodexBar")) {
+    let config_root = match crate::logging::config_root() {
         Some(root) => root,
         None => return Vec::new(),
     };

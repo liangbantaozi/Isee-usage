@@ -52,13 +52,13 @@ pub struct ClaudeResetObservationMergeResult {
 }
 
 pub fn default_store_path() -> Result<PathBuf, ClaudeResetObservationError> {
-    let root = dirs::config_dir().ok_or_else(|| {
+    let root = crate::logging::config_root().ok_or_else(|| {
         ClaudeResetObservationError::Read(std::io::Error::new(
             std::io::ErrorKind::NotFound,
             "configuration directory not found",
         ))
     })?;
-    Ok(root.join("CodexBar").join(STORE_RELATIVE_PATH))
+    Ok(root.join(STORE_RELATIVE_PATH))
 }
 
 pub fn store_path(config_root: &Path) -> PathBuf {

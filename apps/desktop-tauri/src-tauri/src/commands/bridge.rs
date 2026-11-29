@@ -11,6 +11,52 @@ pub(crate) use status::{compact_tray_status_label, friendly_provider_error};
 use super::*;
 use codexbar::core::BlockedWindows;
 
+/// First-release IseeUsage provider whitelist in fixed display order.
+pub(crate) const ALLOWED_PROVIDERS: [ProviderId; 4] = [
+    ProviderId::Antigravity,
+    ProviderId::Codex,
+    ProviderId::Claude,
+    ProviderId::Doubao,
+];
+
+pub(crate) fn is_allowed_provider(id: ProviderId) -> bool {
+    ALLOWED_PROVIDERS.contains(&id)
+}
+
+/// Unified Chinese/brand display names for the 4 first-release providers.
+pub(crate) fn iseeusage_display_name(id: ProviderId) -> &'static str {
+    match id {
+        ProviderId::Antigravity => "Antigravity",
+        ProviderId::Codex => "Codex",
+        ProviderId::Claude => "Claude Code",
+        ProviderId::Doubao => "豆包工作",
+        _ => id.display_name(),
+    }
+}
+
+pub(crate) fn allowed_provider_order() -> Vec<String> {
+    ALLOWED_PROVIDERS
+        .iter()
+        .map(|id| id.cli_name().to_string())
+        .collect()
+}
+
+/// Resolve enabled providers constrained to the fixed 4-provider whitelist.
+/// If none of the whitelisted providers are currently enabled in persisted
+/// settings (e.g. fresh install or migrated config), default to all 4.
+pub(crate) fn filter_allowed_enabled_providers(settings: &Settings) -> Vec<ProviderId> {
+    let selected: Vec<ProviderId> = ALLOWED_PROVIDERS
+        .iter()
+        .copied()
+        .filter(|id| settings.enabled_providers.contains(id.cli_name()))
+        .collect();
+    if selected.is_empty() {
+        ALLOWED_PROVIDERS.to_vec()
+    } else {
+        selected
+    }
+}
+
 // ── Bridge snapshot types ────────────────────────────────────────────
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -456,7 +502,7 @@ impl ProviderUsageSnapshot {
 
         Self {
             provider_id: id.cli_name().to_string(),
-            display_name: id.display_name().to_string(),
+            display_name: iseeusage_display_name(id).to_string(),
             primary: primary_snap,
             primary_label: Some(
                 usage
@@ -587,7 +633,7 @@ impl ProviderUsageSnapshot {
         let error = friendly_provider_error(id, &error);
         Self {
             provider_id: id.cli_name().to_string(),
-            display_name: id.display_name().to_string(),
+            display_name: iseeusage_display_name(id).to_string(),
             primary: RateWindowSnapshot {
                 used_percent: 0.0,
                 remaining_percent: 100.0,
@@ -914,11 +960,10 @@ impl From<Settings> for SettingsSnapshot {
         let codex_spark_usage_visible = settings.codex_spark_usage_visible();
         let wayfinder_gateway_url = settings.gateway_url(ProviderId::Wayfinder).to_string();
 
-        let provider_order = settings.provider_display_order_names();
-        let enabled_providers = provider_order
-            .iter()
-            .filter(|provider_id| settings.enabled_providers.contains(*provider_id))
-            .cloned()
+        let provider_order = allowed_provider_order();
+        let enabled_providers: Vec<String> = filter_allowed_enabled_providers(&settings)
+            .into_iter()
+            .map(|id| id.cli_name().to_string())
             .collect();
 
         let copilot_seat_credit_entitlement = settings.seat_credit_entitlement(ProviderId::Copilot);
@@ -1034,17 +1079,12 @@ impl From<Settings> for SettingsSnapshot {
     }
 }
 
-pub(crate) fn provider_catalog_for(settings: &Settings) -> Vec<ProviderCatalogEntry> {
-    // Soft-removed providers (upstream #2254) stay hidden in Settings unless already enabled.
-    settings
-        .provider_display_order()
-        .into_iter()
-        .filter(|provider| {
-            !provider.is_deprecated() || settings.enabled_providers.contains(provider.cli_name())
-        })
+pub(crate) fn provider_catalog_for(_settings: &Settings) -> Vec<ProviderCatalogEntry> {
+    ALLOWED_PROVIDERS
+        .iter()
         .map(|provider| ProviderCatalogEntry {
             id: provider.cli_name().to_string(),
-            display_name: provider.display_name().to_string(),
+            display_name: iseeusage_display_name(*provider).to_string(),
             cookie_domain: provider.cookie_domain().map(ToString::to_string),
         })
         .collect()

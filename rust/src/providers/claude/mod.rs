@@ -339,12 +339,10 @@ impl Drop for ClaudeProbeLock {
 }
 
 fn claude_usage_probe_dir() -> Result<std::path::PathBuf, ProviderError> {
-    let base = dirs::data_local_dir()
-        .or_else(dirs::home_dir)
-        .ok_or_else(|| {
-            ProviderError::Other("Could not resolve a local data directory".to_string())
-        })?;
-    let dir = base.join("CodexBar").join("claude-usage-probe");
+    let base = crate::logging::cache_root().ok_or_else(|| {
+        ProviderError::Other("Could not resolve a portable cache directory".to_string())
+    })?;
+    let dir = base.join("claude-usage-probe");
     std::fs::create_dir_all(&dir).map_err(|e| {
         ProviderError::Other(format!(
             "Failed to prepare Claude CLI probe directory: {}",

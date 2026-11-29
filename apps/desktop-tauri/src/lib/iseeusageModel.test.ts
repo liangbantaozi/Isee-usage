@@ -1,0 +1,171 @@
+import { describe, expect, it } from "vitest";
+import {
+  buildProviderRowViewModel,
+  buildProviderRows,
+  formatResetTime,
+  ISEEUSAGE_PROVIDERS,
+} from "./iseeusageModel";
+import type { ProviderUsageSnapshot, RateWindowSnapshot } from "../types/bridge";
+
+function makeWindow(overrides: Partial<RateWindowSnapshot> = {}): RateWindowSnapshot {
+  const used = overrides.usedPercent ?? 25;
+  return {
+    usedPercent: used,
+    remainingPercent: overrides.remainingPercent ?? 100 - used,
+    windowMinutes: 300,
+    resetsAt: null,
+    resetDescription: null,
+    isExhausted: false,
+    isInformational: false,
+    reservePercent: null,
+    reserveDescription: null,
+    ...overrides,
+  };
+}
+
+function makeSnapshot(
+  providerId: string,
+  overrides: Partial<ProviderUsageSnapshot> = {},
+): ProviderUsageSnapshot {
+  const primary = overrides.primary ?? makeWindow();
+  return {
+    providerId,
+    displayName: providerId,
+    primary,
+    selectedMetric: primary,
+    primaryLabel: "5 小时会话窗口",
+    secondary: null,
+    modelSpecific: null,
+    tertiary: null,
+    extraRateWindows: [],
+    cost: null,
+    planName: null,
+    accountEmail: null,
+    sourceLabel: "local-oauth",
+    updatedAt: "2026-11-29T06:20:00Z",
+    error: null,
+    errorState: "ready",
+    pace: null,
+    accountOrganization: null,
+    trayStatusLabel: null,
+    fetchDurationMs: null,
+    ...overrides,
+  };
+}
+
+describe("iseeusageModel", () => {
+  it("keeps fixed 4-provider order: Antigravity, Codex, Claude Code, 豆包工作", () => {
+    const rows = buildProviderRows([], new Map());
+    expect(rows.map((r) => [r.id, r.displayName])).toEqual([
+      ["antigravity", "Antigravity"],
+      ["codex", "Codex"],
+      ["claude", "Claude Code"],
+      ["doubao", "豆包工作"],
+    ]);
+  });
+
+  it("distinguishes real 0% exhausted from missing fields", () => {
+    const codexMeta = ISEEUSAGE_PROVIDERS[1];
+
+    const exhausted = buildProviderRowViewModel(
+      codexMeta,
+      makeSnapshot("codex", {
+        primary: makeWindow({ usedPercent: 100, remainingPercent: 0, isExhausted: true }),
+      }),
+      undefined,
+    );
+    expect(exhausted.status).toBe("exhausted");
+    expect(exhausted.tone).toBe("crit");
+    expect(exhausted.remainingPct).toBe(0);
+    expect(exhausted.badge).toBe("已耗尽");
+
+    const missing = buildProviderRowViewModel(
+      codexMeta,
+      makeSnapshot("codex", {
+        error: "Request timeout",
+        errorState: "unknown",
+        primary: makeWindow({ usedPercent: 0, remainingPercent: 100 }),
+      }),
+      undefined,
+    );
+    expect(missing.status).toBe("serviceUnavailable");
+    expect(missing.tone).toBe("missing");
+    expect(missing.remainingPct).toBeNull();
+  });
+
+  it("classifies unauthenticated, client offline, noWindow, cached stale, and Doubao auto-read failure", () => {
+    const [agyMeta, codexMeta, claudeMeta, doubaoMeta] = ISEEUSAGE_PROVIDERS;
+
+    const offline = buildProviderRowViewModel(
+      agyMeta,
+      makeSnapshot("antigravity", {
+        error: "Antigravity local daemon not running",
+        errorState: "localRuntimeOffline",
+      }),
+      undefined,
+    );
+    expect(offline.status).toBe("clientOffline");
+    expect(offline.badge).toBe("客户端未运行");
+    expect(offline.remainingPct).toBeNull();
+
+    const unauth = buildProviderRowViewModel(
+      claudeMeta,
+      makeSnapshot("claude", {
+        error: "Session expired",
+        errorState: "expiredSession",
+      }),
+      undefined,
+    );
+    expect(unauth.status).toBe("unauthenticated");
+    expect(unauth.badge).toBe("未登录");
+    expect(unauth.remainingPct).toBeNull();
+
+    const noWindow = buildProviderRowViewModel(
+      codexMeta,
+      makeSnapshot("codex", {
+        primary: makeWindow({ isInformational: true, resetDescription: "当前套餐无 5 小时窗口" }),
+      }),
+      undefined,
+    );
+    expect(noWindow.status).toBe("noWindow");
+    expect(noWindow.badge).toBe("套餐无此窗口");
+    expect(noWindow.remainingPct).toBeNull();
+
+    const lastGood = makeSnapshot("antigravity", {
+      primary: makeWindow({ usedPercent: 46, remainingPercent: 54 }),
+      sourceLabel: "本地客户端",
+    });
+    const cached = buildProviderRowViewModel(
+      agyMeta,
+      makeSnapshot("antigravity", {
+        error: "Daemon offline",
+        errorState: "localRuntimeOffline",
+      }),
+      lastGood,
+    );
+    expect(cached.status).toBe("cached");
+    expect(cached.tone).toBe("cached");
+    expect(cached.remainingPct).toBe(54);
+    expect(cached.badge).toContain("缓存");
+
+    const doubaoFailed = buildProviderRowViewModel(
+      doubaoMeta,
+      makeSnapshot("doubao", {
+        error: "Cookie expired",
+        errorState: "expiredSession",
+      }),
+      undefined,
+    );
+    expect(doubaoFailed.status).toBe("doubaoAutoFailed");
+    expect(doubaoFailed.badge).toBe("自动读取未通过");
+    expect(doubaoFailed.remainingPct).toBeNull();
+  });
+
+  it("formats relative reset countdown and falls back to em-dash when missing", () => {
+    const now = Date.parse("2026-11-29T06:00:00Z");
+    const in90Min = "2026-11-29T07:30:00Z";
+    expect(formatResetTime(in90Min, null, now)).toContain("1 小时 30 分后重置");
+    expect(formatResetTime(null, "周日 08:00 重置", now)).toBe("周日 08:00 重置");
+    expect(formatResetTime(null, null, now)).toBe("重置时间：—");
+  });
+});

@@ -71,13 +71,13 @@ pub struct CodexResetObservationMergeResult {
 
 /// Path of the store under the shared configuration root.
 pub fn default_store_path() -> Result<PathBuf, CodexResetObservationError> {
-    let root = dirs::config_dir().ok_or_else(|| {
+    let root = crate::logging::config_root().ok_or_else(|| {
         CodexResetObservationError::Read(std::io::Error::new(
             std::io::ErrorKind::NotFound,
             "configuration directory not found",
         ))
     })?;
-    Ok(root.join("CodexBar").join(STORE_RELATIVE_PATH))
+    Ok(root.join(STORE_RELATIVE_PATH))
 }
 
 /// Path of the store relative to an explicit config root (tests, proof homes).

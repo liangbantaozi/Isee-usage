@@ -117,10 +117,7 @@ impl CookieHeaderCache {
 
     /// Get the cache file path for a provider
     fn cache_path(provider: ProviderId) -> Option<PathBuf> {
-        dirs::data_local_dir().map(|d| {
-            d.join("CodexBar")
-                .join(format!("{}-cookie.json", provider.cli_name()))
-        })
+        crate::logging::cache_root().map(|d| d.join(format!("{}-cookie.json", provider.cli_name())))
     }
 
     /// Normalize a cookie header string

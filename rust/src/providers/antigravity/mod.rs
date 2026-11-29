@@ -7,6 +7,7 @@ mod cli_fallback;
 mod cli_print_failure;
 mod cli_resolution;
 mod cost;
+mod hub;
 mod legacy_status;
 mod local_history;
 mod local_proto;
@@ -94,8 +95,10 @@ impl AntigravityStrategyId {
 }
 
 pub(crate) fn strategy_from_source_label(source_label: &str) -> Option<AntigravityStrategyId> {
+    if source_label == "local" || source_label.starts_with("local-hub") {
+        return Some(AntigravityStrategyId::Local);
+    }
     match source_label {
-        "local" => Some(AntigravityStrategyId::Local),
         "cli" => Some(AntigravityStrategyId::Cli),
         "offline" => Some(AntigravityStrategyId::Offline),
         _ => None,
@@ -150,7 +153,7 @@ impl AntigravityProvider {
                 weekly_label: "Gemini Pro",
                 supports_opus: true,
                 supports_credits: false,
-                default_enabled: false,
+                default_enabled: true,
                 is_primary: false,
                 dashboard_url: None,
                 status_page_url: None,
@@ -377,6 +380,10 @@ impl AntigravityProvider {
     }
 
     async fn fetch_user_status(&self) -> Result<Option<ProviderFetchResult>, LiveFailure> {
+        if let Some(hub_result) = hub::fetch_hub_user_status().await? {
+            return Ok(Some(hub_result));
+        }
+
         let process_info = tokio::task::spawn_blocking(Self::detect_process_info)
             .await
             .map_err(|error| {

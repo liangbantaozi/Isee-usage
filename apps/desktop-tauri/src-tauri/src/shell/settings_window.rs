@@ -31,7 +31,7 @@ pub fn open_or_focus(app: &tauri::AppHandle, tab: &str) -> Result<(), String> {
     // `focused(false)`: showing the window never activates it by itself;
     // `activation::apply` below decides whether it takes focus.
     let win = tauri::WebviewWindowBuilder::new(app, SETTINGS_LABEL, url)
-        .title("CodexBar Settings")
+        .title("IseeUsage Settings")
         .inner_size(SETTINGS_WIDTH, SETTINGS_HEIGHT)
         .decorations(false)
         .shadow(false)

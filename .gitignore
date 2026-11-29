@@ -137,3 +137,20 @@ clippy_*.txt
 fmt_*.txt
 rust_test*.txt
 tauri_test*.txt
+
+# --- IseeUsage security & portable build isolation ---
+.toolchain/
+data/
+PROGRESS.md
+*.log
+*.sqlite*
+*cookies*
+*credentials*
+*auth.json
+*hub_*.json
+release/
+dist/
+target/
+node_modules/
+!/scripts/package-portable.ps1
+

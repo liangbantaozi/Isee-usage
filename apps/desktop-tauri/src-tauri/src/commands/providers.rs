@@ -13,7 +13,76 @@ use std::sync::Arc;
 
 mod reset_backfill;
 
-const MAX_CONCURRENT_PROVIDER_FETCHES: usize = 8;
+const MAX_CONCURRENT_PROVIDER_FETCHES: usize = 4;
+const RATE_LIMIT_BACKOFF_BASE_SECS: u64 = 30;
+const RATE_LIMIT_BACKOFF_MAX_SECS: u64 = 300;
+
+/// Detect HTTP 429 / rate-limit / throttling errors so we can back off and
+/// avoid hammering the upstream provider on repeated refreshes.
+pub(crate) fn is_rate_limit_error(message: &str) -> bool {
+    let lower = message.to_ascii_lowercase();
+    lower.contains("429")
+        || lower.contains("too many requests")
+        || lower.contains("rate limit")
+        || lower.contains("rate_limit")
+        || lower.contains("ratelimit")
+        || lower.contains("throttl")
+        || message.contains("限流")
+        || message.contains("请求过于频繁")
+}
+
+/// Exponential backoff duration for consecutive rate-limit hits:
+/// 1 -> 30s, 2 -> 60s, 3 -> 120s, 4 -> 240s, 5+ -> 300s cap.
+pub(crate) fn rate_limit_backoff_duration(attempt: u8) -> std::time::Duration {
+    let shift = attempt.saturating_sub(1).min(4);
+    let secs = RATE_LIMIT_BACKOFF_BASE_SECS
+        .saturating_mul(1_u64 << shift)
+        .min(RATE_LIMIT_BACKOFF_MAX_SECS);
+    std::time::Duration::from_secs(secs)
+}
+
+fn active_rate_limit_backoff_remaining(
+    state: &AppState,
+    id: ProviderId,
+    now: std::time::Instant,
+) -> Option<std::time::Duration> {
+    let (until, _) = state.rate_limit_backoff_until.get(&id)?;
+    if *until > now {
+        Some(until.saturating_duration_since(now))
+    } else {
+        None
+    }
+}
+
+fn record_rate_limit_outcome(
+    state: &mut AppState,
+    id: ProviderId,
+    error: Option<&str>,
+    now: std::time::Instant,
+) {
+    match error {
+        Some(message) if is_rate_limit_error(message) => {
+            let next_hits = state
+                .rate_limit_backoff_until
+                .get(&id)
+                .map_or(1, |(_, hits)| hits.saturating_add(1));
+            let duration = rate_limit_backoff_duration(next_hits);
+            state
+                .rate_limit_backoff_until
+                .insert(id, (now + duration, next_hits));
+            tracing::warn!(
+                provider = id.cli_name(),
+                attempt = next_hits,
+                backoff_secs = duration.as_secs(),
+                "provider hit rate limit; backing off subsequent refreshes"
+            );
+        }
+        None => {
+            state.rate_limit_backoff_until.remove(&id);
+        }
+        Some(_) => {}
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum RefreshScope {
@@ -559,6 +628,9 @@ pub(crate) fn invalidate_provider_refresh_and_prune_disabled(
         .transient_provider_failure_counts
         .retain(|id, _| enabled_ids.contains(id));
     guard
+        .rate_limit_backoff_until
+        .retain(|id, _| enabled_ids.contains(id));
+    guard
         .last_good_owners
         .retain(|id, _| enabled_ids.contains(id));
     guard
@@ -611,8 +683,12 @@ async fn do_refresh_providers_with_policy(
         .map_err(|e| e.to_string())?
         .provider_refresh_generation;
     let settings = Settings::load();
-    let enabled_ids = settings.get_enabled_provider_ids();
-    let refresh_ids = scope.provider_ids(&settings, &enabled_ids);
+    let enabled_ids = filter_allowed_enabled_providers(&settings);
+    let refresh_ids: Vec<ProviderId> = scope
+        .provider_ids(&settings, &enabled_ids)
+        .into_iter()
+        .filter(|id| is_allowed_provider(*id))
+        .collect();
     if let Ok(mut guard) = state.lock() {
         guard
             .notification_manager
@@ -797,9 +873,27 @@ async fn refresh_provider(
     token_account_id: Option<uuid::Uuid>,
     hooks_enabled: bool,
 ) {
+    // Respect active rate-limit backoff: skip upstream calls during cooldown
+    // and retain the last cached snapshot (if any) without hammering 429s.
+    let backoff_remaining = {
+        let state = app.state::<Mutex<AppState>>();
+        state.lock().ok().and_then(|guard| {
+            active_rate_limit_backoff_remaining(&guard, id, std::time::Instant::now())
+        })
+    };
+    if let Some(remaining) = backoff_remaining {
+        tracing::info!(
+            provider = id.cli_name(),
+            remaining_secs = remaining.as_secs(),
+            "skipping provider refresh during active rate-limit backoff"
+        );
+        return;
+    }
+
     let (snapshot, account_identity, retention) =
         fetch_provider_snapshot(id, ctx, token_account_id).await;
     let fresh_snapshot = snapshot.error.is_none();
+    let raw_error = snapshot.error.clone();
     // Captured before last-good preservation can swap in a cached snapshot.
     let fetch_attempt = FetchAttempt::of(&snapshot);
 
@@ -814,6 +908,7 @@ async fn refresh_provider(
             );
             None
         } else {
+            record_rate_limit_outcome(&mut guard, id, raw_error.as_deref(), std::time::Instant::now());
             let snapshot = preserve_last_good_transient_failure_with_policy(
                 &mut guard,
                 id,
@@ -1501,7 +1596,20 @@ pub fn get_cached_providers(
         .unwrap_or_default();
     let settings = Settings::load();
 
-    snapshots
+    let mut ordered: Vec<ProviderUsageSnapshot> = snapshots
+        .into_iter()
+        .filter(|snapshot| {
+            ProviderId::from_cli_name(&snapshot.provider_id).is_some_and(is_allowed_provider)
+        })
+        .collect();
+    ordered.sort_by_key(|snapshot| {
+        ALLOWED_PROVIDERS
+            .iter()
+            .position(|id| id.cli_name() == snapshot.provider_id)
+            .unwrap_or(usize::MAX)
+    });
+
+    ordered
         .into_iter()
         .map(|snapshot| ProviderUsagePresentationSnapshot::new(snapshot, &settings))
         .collect()
@@ -1712,5 +1820,28 @@ mod reset_backfill_tests {
         let mut fresh = codex_snapshot(win(30.0, None));
         reset_backfill::codex_reset_backfill(&mut fresh, None);
         assert!(fresh.primary.resets_at.is_none());
+    }
+
+    #[test]
+    fn rate_limit_detection_and_exponential_backoff() {
+        assert!(is_rate_limit_error("HTTP 429 Too Many Requests"));
+        assert!(is_rate_limit_error("rate_limit_exceeded"));
+        assert!(is_rate_limit_error("请求过于频繁，请稍后再试"));
+        assert!(!is_rate_limit_error("Authentication required"));
+        assert!(!is_rate_limit_error("Timeout"));
+
+        assert_eq!(rate_limit_backoff_duration(1), std::time::Duration::from_secs(30));
+        assert_eq!(rate_limit_backoff_duration(2), std::time::Duration::from_secs(60));
+        assert_eq!(rate_limit_backoff_duration(3), std::time::Duration::from_secs(120));
+        assert_eq!(rate_limit_backoff_duration(4), std::time::Duration::from_secs(240));
+        assert_eq!(rate_limit_backoff_duration(5), std::time::Duration::from_secs(300));
+        assert_eq!(rate_limit_backoff_duration(9), std::time::Duration::from_secs(300));
+
+        let mut state = AppState::new();
+        let now = std::time::Instant::now();
+        record_rate_limit_outcome(&mut state, ProviderId::Claude, Some("429 Too Many Requests"), now);
+        assert!(active_rate_limit_backoff_remaining(&state, ProviderId::Claude, now).is_some());
+        record_rate_limit_outcome(&mut state, ProviderId::Claude, None, now);
+        assert!(active_rate_limit_backoff_remaining(&state, ProviderId::Claude, now).is_none());
     }
 }

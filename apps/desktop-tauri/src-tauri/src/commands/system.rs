@@ -3,12 +3,17 @@ use super::*;
 #[tauri::command]
 pub fn get_app_info() -> AppInfoBridge {
     let settings = Settings::load();
+    let data_dir = std::env::var("ISEEUSAGE_DATA_DIR")
+        .ok()
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty());
     AppInfoBridge {
-        name: "CodexBar".to_string(),
+        name: "IseeUsage".to_string(),
         version: env!("CARGO_PKG_VERSION").to_string(),
         build_number: option_env!("BUILD_NUMBER").unwrap_or("dev").to_string(),
         update_channel: update_channel_label(settings.update_channel).to_string(),
-        tagline: "May your tokens never run out—keep agent limits in view.".to_string(),
+        tagline: "Windows 轻量 AI 平台剩余额度托盘工具".to_string(),
+        data_dir,
     }
 }
 

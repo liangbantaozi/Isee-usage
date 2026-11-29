@@ -1,39 +1,17 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const tauriMocks = vi.hoisted(() => ({
   getCachedProviders: vi.fn(),
   refreshProviders: vi.fn(),
   refreshProvidersIfStale: vi.fn(),
   getSettingsSnapshot: vi.fn(),
-  getStayAwakeStatus: vi.fn().mockResolvedValue(false),
   updateSettings: vi.fn(),
-  getUpdateState: vi.fn(),
-  checkForUpdates: vi.fn(),
-  downloadUpdate: vi.fn(),
-  applyUpdate: vi.fn(),
-  dismissUpdate: vi.fn(),
-  openReleasePage: vi.fn(),
-  setSurfaceMode: vi.fn(),
   dismissTrayPanel: vi.fn(),
-  beginFlyoutGesture: vi.fn().mockResolvedValue(undefined),
-  endFlyoutGesture: vi.fn().mockResolvedValue(undefined),
-  openSettingsWindow: vi.fn(),
-  quitApp: vi.fn(),
-  getWorkAreaRect: vi.fn(),
-  reanchorTrayPanel: vi.fn(),
   revealTrayPanelWindow: vi.fn(),
-  flyoutStoredSize: vi.fn().mockResolvedValue(null),
-  setFlyoutSize: vi.fn().mockResolvedValue(undefined),
   openProviderDashboard: vi.fn(),
-  openProviderStatusPage: vi.fn(),
-  getProviderChartData: vi.fn(),
-  getCurrentSurfaceState: vi.fn(),
-  getLocaleStrings: vi.fn(),
-  setUiLanguage: vi.fn(),
-  getDeepSeekPricingStatus: vi.fn().mockResolvedValue(null),
-  getUsageSpendSummary: vi.fn(),
-  claudeReconciliationState: vi.fn().mockResolvedValue(null),
+  openExternalUrl: vi.fn(),
+  getAppInfo: vi.fn(),
 }));
 
 const eventMocks = vi.hoisted(() => ({
@@ -41,53 +19,44 @@ const eventMocks = vi.hoisted(() => ({
   listeners: new Map<string, Array<(event: { payload: unknown }) => void>>(),
 }));
 
-const windowMocks = vi.hoisted(() => ({
-  getCurrentWindow: vi.fn(() => ({
-    setSize: vi.fn().mockResolvedValue(undefined),
-    close: vi.fn().mockResolvedValue(undefined),
-    scaleFactor: vi.fn().mockResolvedValue(1),
-    onResized: vi.fn().mockResolvedValue(() => {}),
-    innerSize: vi.fn().mockResolvedValue({ width: 328, height: 200 }),
-  })),
-  LogicalSize: vi.fn((width: number, height: number) => ({ width, height })),
-  PhysicalSize: vi.fn((width: number, height: number) => ({ width, height })),
-}));
-
 vi.mock("../lib/tauri", () => tauriMocks);
 vi.mock("@tauri-apps/api/event", () => eventMocks);
-vi.mock("@tauri-apps/api/window", () => windowMocks);
 
 import TrayPanel from "./TrayPanel";
-import { LocaleProvider } from "../i18n/LocaleProvider";
-import { TEST_PROVIDER_CATALOG } from "../test/providerCatalog";
-import { buildBundle } from "../test/localeHarness";
 import type {
   BootstrapState,
-  ProviderCatalogEntry,
   ProviderUsageSnapshot,
+  RateWindowSnapshot,
   SettingsSnapshot,
 } from "../types/bridge";
 
-function rateWindow(used: number) {
+function rateWindow(overrides: Partial<RateWindowSnapshot> = {}): RateWindowSnapshot {
+  const used = overrides.usedPercent ?? 25;
   return {
     usedPercent: used,
-    remainingPercent: 100 - used,
-    windowMinutes: null,
+    remainingPercent: overrides.remainingPercent ?? 100 - used,
+    windowMinutes: 300,
     resetsAt: null,
     resetDescription: null,
     isExhausted: false,
+    isInformational: false,
     reservePercent: null,
     reserveDescription: null,
+    ...overrides,
   };
 }
 
-function provider(id: string, displayName: string, used = 20): ProviderUsageSnapshot {
+function makeSnapshot(
+  providerId: string,
+  overrides: Partial<ProviderUsageSnapshot> = {},
+): ProviderUsageSnapshot {
+  const primary = overrides.primary ?? rateWindow();
   return {
-    providerId: id,
-    displayName,
-    primary: rateWindow(used),
-    selectedMetric: rateWindow(used),
-    primaryLabel: "Monthly",
+    providerId,
+    displayName: providerId,
+    primary,
+    selectedMetric: primary,
+    primaryLabel: "5 小时会话窗口",
     secondary: null,
     modelSpecific: null,
     tertiary: null,
@@ -95,40 +64,29 @@ function provider(id: string, displayName: string, used = 20): ProviderUsageSnap
     cost: null,
     planName: null,
     accountEmail: null,
-    sourceLabel: "auto",
-    updatedAt: "2026-05-24T00:00:00Z",
+    sourceLabel: "本地凭证",
+    updatedAt: "2026-11-29T06:20:00Z",
     error: null,
     errorState: "ready",
     pace: null,
     accountOrganization: null,
     trayStatusLabel: null,
     fetchDurationMs: null,
+    ...overrides,
   };
 }
 
-function providerWithThreeQuotaWindows(
-  id: string,
-  displayName: string,
-): ProviderUsageSnapshot {
-  const snapshot = provider(id, displayName);
-  snapshot.secondary = rateWindow(35);
-  snapshot.secondaryLabel = "Weekly";
-  snapshot.tertiary = rateWindow(50);
-  snapshot.tertiaryLabel = "Monthly";
-  return snapshot;
-}
-
-function settings(overrides: Partial<SettingsSnapshot> = {}): SettingsSnapshot {
+function makeSettings(overrides: Partial<SettingsSnapshot> = {}): SettingsSnapshot {
   return {
-    enabledProviders: ["codex", "claude"],
+    enabledProviders: ["antigravity", "codex", "claude", "doubao"],
     refreshIntervalSecs: 300,
     adaptiveRefresh: false,
     refreshAllProvidersOnMenuOpen: false,
-  lowPowerMode: false,
+    lowPowerMode: false,
     startAtLogin: false,
     startMinimized: false,
-    showNotifications: true,
-    soundEnabled: true,
+    showNotifications: false,
+    soundEnabled: false,
     notificationSoundTheme: "windows",
     notificationSoundPaths: {
       predictiveWarning: null,
@@ -139,8 +97,8 @@ function settings(overrides: Partial<SettingsSnapshot> = {}): SettingsSnapshot {
       sessionDepleted: null,
       sessionRestored: null,
     },
-    highUsageThreshold: 70,
-    criticalUsageThreshold: 90,
+    highUsageThreshold: 80,
+    criticalUsageThreshold: 95,
     predictivePaceWarningEnabled: false,
     credentialExpiryNotificationsEnabled: false,
     trayIconMode: "single",
@@ -148,7 +106,7 @@ function settings(overrides: Partial<SettingsSnapshot> = {}): SettingsSnapshot {
     menuBarShowsHighestUsage: false,
     menuBarShowsPercent: false,
     menuBarColorPace: false,
-    showAsUsed: true,
+    showAsUsed: false,
     showAllTokenAccountsInMenu: false,
     enableAnimations: true,
     resetTimeRelative: true,
@@ -159,12 +117,12 @@ function settings(overrides: Partial<SettingsSnapshot> = {}): SettingsSnapshot {
     updateChannel: "stable",
     autoDownloadUpdates: false,
     installUpdatesOnQuit: false,
-    globalShortcut: "Ctrl+Shift+U",
+    globalShortcut: "",
     switcherShortcuts: {},
     codexCustomSessionsDirs: [],
-    uiLanguage: "english",
-    theme: "dark",
-    windowScalePercent: 125,
+    uiLanguage: "chinese",
+    theme: "light",
+    windowScalePercent: 100,
     trayScalePercent: 100,
     trayPanelAlwaysOnTop: false,
     powertoysStatusPipeEnabled: false,
@@ -192,873 +150,230 @@ function settings(overrides: Partial<SettingsSnapshot> = {}): SettingsSnapshot {
   };
 }
 
-function bootstrap(
-  settingsOverrides: Partial<SettingsSnapshot> = {},
-  catalog: ProviderCatalogEntry[] = [],
-): BootstrapState {
+function makeBootstrap(overrides: Partial<SettingsSnapshot> = {}): BootstrapState {
   return {
     contractVersion: "v1",
-    providers: catalog,
-    settings: settings(settingsOverrides),
+    providers: [
+      { id: "antigravity", displayName: "Antigravity", cookieDomain: null },
+      { id: "codex", displayName: "Codex", cookieDomain: null },
+      { id: "claude", displayName: "Claude Code", cookieDomain: null },
+      { id: "doubao", displayName: "豆包工作", cookieDomain: null },
+    ],
+    settings: makeSettings(overrides),
   };
 }
 
-function renderTrayPanel(
-  providers: ProviderUsageSnapshot[],
-  settingsOverrides: Partial<SettingsSnapshot> = {},
-  catalog: ProviderCatalogEntry[] = [],
-) {
-  tauriMocks.getCachedProviders.mockResolvedValue(providers);
-  const snapshot = settings(settingsOverrides);
-  tauriMocks.getSettingsSnapshot.mockResolvedValue(snapshot);
-  return render(
-    <LocaleProvider>
-      <TrayPanel
-        state={{
-          ...bootstrap(settingsOverrides, catalog),
-          settings: snapshot,
-        }}
-      />
-    </LocaleProvider>,
-  );
-}
-
-function emitEvent(event: string, payload: unknown) {
-  for (const listener of eventMocks.listeners.get(event) ?? []) {
-    listener({ payload });
+function emitEvent(name: string, payload: unknown) {
+  const callbacks = eventMocks.listeners.get(name) ?? [];
+  for (const cb of callbacks) {
+    cb({ payload });
   }
 }
 
-describe("TrayPanel provider grid", () => {
+describe("IseeUsage TrayPanel (Coldy UI)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     eventMocks.listeners.clear();
-    tauriMocks.claudeReconciliationState.mockResolvedValue(null);
-    tauriMocks.getDeepSeekPricingStatus.mockResolvedValue(null);
-    tauriMocks.getUsageSpendSummary.mockResolvedValue({ rows: [], models: [] });
-    tauriMocks.flyoutStoredSize.mockResolvedValue(null);
-    tauriMocks.refreshProviders.mockResolvedValue(undefined);
-    tauriMocks.refreshProvidersIfStale.mockResolvedValue(undefined);
-    tauriMocks.dismissTrayPanel.mockResolvedValue(undefined);
-    tauriMocks.reanchorTrayPanel.mockResolvedValue(undefined);
-    tauriMocks.getWorkAreaRect.mockResolvedValue({
-      x: 0,
-      y: 0,
-      width: 1440,
-      height: 900,
-    });
-    tauriMocks.getCurrentSurfaceState.mockResolvedValue({
-      mode: "trayPanel",
-      target: { kind: "summary" },
-    });
-    tauriMocks.getSettingsSnapshot.mockResolvedValue(settings());
-    tauriMocks.updateSettings.mockResolvedValue(settings());
-    tauriMocks.getUpdateState.mockResolvedValue({
-      status: "idle",
-      version: null,
-      error: null,
-      progress: null,
-      releaseUrl: null,
-      canDownload: false,
-      canApply: false,
-      lastCheckedAt: null,
-    });
-    tauriMocks.getProviderChartData.mockResolvedValue({
-      providerId: "codex",
-      costHistory: [],
-      creditsHistory: [],
-      usageBreakdown: [],
-      localUsage: null,
-    });
-    tauriMocks.getLocaleStrings.mockResolvedValue(
-      buildBundle({
-        ActionRefresh: "Refresh",
-        MenuAbout: "About CodexBar",
-        MenuQuit: "Quit",
-        MenuSettings: "Settings...",
-        ActionUsageDashboard: "Usage Dashboard",
-        ActionStatusPage: "Status Page",
-        PanelAllProviders: "All providers",
-        PanelAllProvidersShort: "All",
-        PanelLeftSuffix: "left",
-        PanelShowAllProviders: "Show all providers",
-        PanelShowFewerProviders: "Show fewer providers",
-        PanelUsedSuffix: "used",
-        PanelZoom: "Zoom",
-      }),
-    );
     eventMocks.listen.mockImplementation(
-      (event: string, handler: (event: { payload: unknown }) => void) => {
-        const listeners = eventMocks.listeners.get(event) ?? [];
-        listeners.push(handler);
-        eventMocks.listeners.set(event, listeners);
+      (name: string, cb: (event: { payload: unknown }) => void) => {
+        const list = eventMocks.listeners.get(name) ?? [];
+        list.push(cb);
+        eventMocks.listeners.set(name, list);
         return Promise.resolve(() => {});
       },
     );
-  });
-  afterEach(() => {
-    vi.restoreAllMocks();
-  });
-
-  it("reveals regardless of the shared surface-mode snapshot (TrayPanel now runs in its own dedicated window)", async () => {
-    // TrayPanel is now hosted exclusively in the dedicated `flyout` OS
-    // window (see App.tsx's isFlyoutWindow() routing), so it must not depend
-    // on `main`'s surface-mode machine to know it's "open" — that machine
-    // can report something other than "trayPanel". Overriding the snapshot
-    // mock to another mode confirms the fixed-size restore + reveal gate
-    // (isFlyoutOpen, hardcoded true in TrayPanel.tsx) is no longer wired to
-    // useSurfaceMode() at all.
-    tauriMocks.getCurrentSurfaceState.mockResolvedValue({
-      mode: "settings",
-      target: { kind: "settings", tab: "general" },
+    tauriMocks.getCachedProviders.mockResolvedValue([]);
+    tauriMocks.refreshProviders.mockResolvedValue(undefined);
+    tauriMocks.refreshProvidersIfStale.mockResolvedValue(undefined);
+    tauriMocks.getSettingsSnapshot.mockResolvedValue(makeSettings());
+    tauriMocks.updateSettings.mockImplementation((patch: Partial<SettingsSnapshot>) =>
+      Promise.resolve(makeSettings(patch)),
+    );
+    tauriMocks.dismissTrayPanel.mockResolvedValue(undefined);
+    tauriMocks.revealTrayPanelWindow.mockResolvedValue(undefined);
+    tauriMocks.openProviderDashboard.mockResolvedValue(undefined);
+    tauriMocks.openExternalUrl.mockResolvedValue(undefined);
+    tauriMocks.getAppInfo.mockResolvedValue({
+      name: "IseeUsage",
+      version: "0.1.0",
+      buildNumber: "dev",
+      updateChannel: "stable",
+      tagline: "Windows 轻量 AI 平台剩余额度托盘工具",
+      dataDir: "D:\\IseeUsage\\data",
     });
+  });
 
-    const { container } = renderTrayPanel([provider("claude", "Claude", 35)]);
+  it("renders real 0% exhausted vs missing '—' and distinguishes all 4 providers", async () => {
+    tauriMocks.getCachedProviders.mockResolvedValue([
+      makeSnapshot("antigravity", {
+        primary: rateWindow({ usedPercent: 100, remainingPercent: 0, isExhausted: true }),
+      }),
+      makeSnapshot("codex", {
+        error: "Session expired",
+        errorState: "expiredSession",
+      }),
+      makeSnapshot("claude", {
+        error: "Client not running",
+        errorState: "localRuntimeOffline",
+      }),
+      makeSnapshot("doubao", {
+        error: "Browser cookie unavailable",
+        errorState: "needsAuthentication",
+      }),
+    ]);
+
+    render(<TrayPanel state={makeBootstrap()} />);
 
     await waitFor(() => {
-      expect(container.querySelector(".tray-panel-reveal--ready")).not.toBeNull();
-    });
-  });
-
-  it("offers an Overview share snapshot using only included spend rows", async () => {
-    tauriMocks.getUsageSpendSummary.mockResolvedValue({
-      contract: {},
-      reportingPeriod: "rolling:30",
-      reportingDay: "2026-09-19",
-      dashboardTimezone: "UTC",
-      rows: [
-        {
-          providerId: "codex",
-          displayName: "Codex",
-          sevenDay: 1,
-          thirtyDay: 2,
-          periodCost: 2,
-          periodTokens: null,
-          currency: "USD",
-          source: "local",
-          includedInOverview: true,
-        },
-        {
-          providerId: "claude",
-          displayName: "Claude",
-          sevenDay: 3,
-          thirtyDay: 4,
-          periodCost: 4,
-          periodTokens: null,
-          currency: "USD",
-          source: "hidden",
-          includedInOverview: false,
-        },
-        // A known subtotal is a partial estimate: counted for coverage, not in the total.
-        {
-          providerId: "antigravity",
-          displayName: "Antigravity",
-          sevenDay: null,
-          thirtyDay: null,
-          periodCost: null,
-          periodTokens: null,
-          thirtyDayEstimate: {
-            knownSubtotalUsd: 9,
-            coverage: { priced: 0, unpriced: 1, unmetered: 0, estimated: 1 },
-          },
-          currency: "USD",
-          source: "known subtotal",
-          includedInOverview: true,
-        },
-      ],
+      expect(screen.getByTestId("remaining-antigravity")).toHaveTextContent("0%");
     });
 
-    renderTrayPanel([provider("codex", "Codex", 35)]);
+    // Real 0% shows "0%" + "已耗尽", never "—"
+    expect(screen.getByTestId("provider-row-antigravity")).toHaveTextContent("已耗尽");
 
-    expect(await screen.findByRole("button", { name: "UsageSpendShare" })).toBeInTheDocument();
-    expect(screen.getByText("~$2.00")).toBeInTheDocument();
-    expect(screen.getByText(/1 of 2 OverviewSpendProviderCoverage/)).toBeInTheDocument();
+    // Login expired / client offline / Doubao auto-read failure show "—", never 0%
+    expect(screen.getByTestId("remaining-codex")).toHaveTextContent("—");
+    expect(screen.getByTestId("provider-row-codex")).toHaveTextContent("未登录");
+
+    expect(screen.getByTestId("remaining-claude")).toHaveTextContent("—");
+    expect(screen.getByTestId("provider-row-claude")).toHaveTextContent("客户端未运行");
+
+    expect(screen.getByTestId("remaining-doubao")).toHaveTextContent("—");
+    expect(screen.getByTestId("provider-row-doubao")).toHaveTextContent("自动读取未通过");
   });
 
-  it("dismisses the tray panel on unmodified Escape", async () => {
-    const { container } = renderTrayPanel([provider("claude", "Claude", 35)]);
+  it("expands multiple quota windows in place and opens Doubao official usage page", async () => {
+    tauriMocks.getCachedProviders.mockResolvedValue([
+      makeSnapshot("claude", {
+        primary: rateWindow({
+          usedPercent: 84,
+          remainingPercent: 16,
+          resetDescription: "48 分钟后重置 · 15:08",
+        }),
+        primaryLabel: "5 小时会话窗口",
+        secondary: rateWindow({
+          usedPercent: 42,
+          remainingPercent: 58,
+          resetDescription: "周四 10:00 重置",
+        }),
+        secondaryLabel: "7 天总配额",
+      }),
+      makeSnapshot("doubao", {
+        error: "自动读取失败",
+        errorState: "needsAuthentication",
+      }),
+    ]);
+
+    render(<TrayPanel state={makeBootstrap()} />);
 
     await waitFor(() => {
-      expect(container.querySelector(".tray-panel-reveal--ready")).not.toBeNull();
+      expect(screen.getByTestId("remaining-claude")).toHaveTextContent("16%");
     });
 
+    // Click Claude row to expand multi-window details
+    const claudeTrigger = screen
+      .getByTestId("provider-row-claude")
+      .querySelector("button")!;
+    fireEvent.click(claudeTrigger);
+
+    const claudeDetail = screen.getByTestId("provider-detail-claude");
+    expect(claudeDetail).toHaveTextContent("5 小时会话窗口");
+    expect(claudeDetail).toHaveTextContent("7 天总配额");
+    expect(claudeDetail).toHaveTextContent("剩余 58%");
+    expect(claudeDetail).toHaveTextContent("周四 10:00 重置");
+
+    // Click Doubao row to expand and open official page
+    const doubaoTrigger = screen
+      .getByTestId("provider-row-doubao")
+      .querySelector("button")!;
+    fireEvent.click(doubaoTrigger);
+
+    const doubaoDetail = screen.getByTestId("provider-detail-doubao");
+    expect(doubaoDetail).toHaveTextContent("豆包工作自动读取未通过");
+
+    const openBtn = screen.getByRole("button", { name: "打开官方额度页" });
+    fireEvent.click(openBtn);
+
+    await waitFor(() => {
+      expect(tauriMocks.openProviderDashboard).toHaveBeenCalledWith("doubao");
+    });
+  });
+
+  it("preserves last-good cached value when a subsequent refresh fails", async () => {
+    tauriMocks.getCachedProviders.mockResolvedValue([
+      makeSnapshot("antigravity", {
+        primary: rateWindow({ usedPercent: 22, remainingPercent: 78 }),
+        sourceLabel: "本地 Antigravity 客户端",
+      }),
+    ]);
+
+    render(<TrayPanel state={makeBootstrap()} />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId("remaining-antigravity")).toHaveTextContent("78%");
+    });
+
+    // Simulate a subsequent refresh failure event for Antigravity
+    await act(async () => {
+      emitEvent(
+        "provider-updated",
+        makeSnapshot("antigravity", {
+          error: "Local daemon offline",
+          errorState: "localRuntimeOffline",
+          primary: rateWindow({ usedPercent: 0, remainingPercent: 100 }),
+        }),
+      );
+      emitEvent("refresh-complete", { refreshedCount: 1, errorCount: 1 });
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId("provider-row-antigravity")).toHaveTextContent("缓存");
+      expect(screen.getByTestId("remaining-antigravity")).toHaveTextContent("78%");
+    });
+  });
+
+  it("supports keyboard navigation (↑/↓/Enter) and Esc to collapse then dismiss", async () => {
+    tauriMocks.getCachedProviders.mockResolvedValue([
+      makeSnapshot("antigravity", { primary: rateWindow({ usedPercent: 20, remainingPercent: 80 }) }),
+      makeSnapshot("codex", { primary: rateWindow({ usedPercent: 36, remainingPercent: 64 }) }),
+    ]);
+
+    render(<TrayPanel state={makeBootstrap()} />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId("remaining-codex")).toHaveTextContent("64%");
+    });
+
+    // ArrowDown moves selection from index 0 (antigravity) to index 1 (codex)
+    fireEvent.keyDown(window, { key: "ArrowDown" });
+    fireEvent.keyDown(window, { key: "Enter" });
+
+    expect(screen.getByTestId("provider-detail-codex")).toBeInTheDocument();
+
+    // First Esc collapses detail without dismissing panel
     fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.queryByTestId("provider-detail-codex")).toBeNull();
+    expect(tauriMocks.dismissTrayPanel).not.toHaveBeenCalled();
 
+    // Second Esc dismisses tray panel
+    fireEvent.keyDown(window, { key: "Escape" });
     await waitFor(() => {
       expect(tauriMocks.dismissTrayPanel).toHaveBeenCalledTimes(1);
     });
   });
 
-  it("does not dismiss the tray panel on modified Escape", async () => {
-    const { container } = renderTrayPanel([provider("claude", "Claude", 35)]);
+  it("toggles light/dark theme and opens inline compact settings", async () => {
+    render(<TrayPanel state={makeBootstrap({ theme: "light" })} />);
 
+    const themeBtn = screen.getByRole("button", { name: "切换浅色或深色主题" });
+    fireEvent.click(themeBtn);
     await waitFor(() => {
-      expect(container.querySelector(".tray-panel-reveal--ready")).not.toBeNull();
+      expect(tauriMocks.updateSettings).toHaveBeenCalledWith({ theme: "dark" });
     });
 
-    fireEvent.keyDown(window, { key: "Escape", ctrlKey: true });
-    fireEvent.keyDown(window, { key: "Escape", shiftKey: true });
-    fireEvent.keyDown(window, { key: "Escape", altKey: true });
-    fireEvent.keyDown(window, { key: "Escape", metaKey: true });
-
-    expect(tauriMocks.dismissTrayPanel).not.toHaveBeenCalled();
-  });
-
-  it("keeps the existing Ctrl+R tray shortcut", async () => {
-    const { container } = renderTrayPanel([provider("claude", "Claude", 35)]);
-
-    await waitFor(() => {
-      expect(container.querySelector(".tray-panel-reveal--ready")).not.toBeNull();
-    });
-    tauriMocks.refreshProviders.mockClear();
-
-    fireEvent.keyDown(window, { key: "r", ctrlKey: true });
-
-    await waitFor(() => {
-      expect(tauriMocks.refreshProviders).toHaveBeenCalledTimes(1);
-    });
-  });
-
-  it("scopes the status-page action to the selected provider", async () => {
-    const { container } = renderTrayPanel([
-      provider("claude", "Claude", 35),
-      provider("codex", "Codex", 45),
-    ]);
-
-    await waitFor(() => {
-      expect(container.querySelector(".tray-panel-reveal--ready")).not.toBeNull();
-    });
-
-    fireEvent.click(screen.getByRole("button", { name: /^Claude$/ }));
-    fireEvent.click(await screen.findByRole("button", { name: /^Usage Dashboard$/ }));
-    expect(tauriMocks.openProviderDashboard).toHaveBeenLastCalledWith("claude");
-    fireEvent.click(await screen.findByRole("button", { name: /^Status Page$/ }));
-    expect(tauriMocks.openProviderStatusPage).toHaveBeenLastCalledWith("claude");
-
-    fireEvent.click(screen.getByRole("button", { name: /^Codex$/ }));
-    fireEvent.click(await screen.findByRole("button", { name: /^Usage Dashboard$/ }));
-    expect(tauriMocks.openProviderDashboard).toHaveBeenLastCalledWith("codex");
-    fireEvent.click(await screen.findByRole("button", { name: /^Status Page$/ }));
-    expect(tauriMocks.openProviderStatusPage).toHaveBeenLastCalledWith("codex");
-  });
-
-  it("localizes static tray panel labels in Japanese", async () => {
-    tauriMocks.getLocaleStrings.mockResolvedValue(
-      buildBundle(
-        {
-          ActionRefresh: "更新",
-          MenuAbout: "CodexBar について",
-          MenuQuit: "終了",
-          MenuSettings: "設定...",
-          PanelAllProviders: "すべてのプロバイダー",
-          PanelAllProvidersShort: "すべて",
-          PanelLatestTokens: "最新トークン",
-          CostPeriodShortDays: "{}日",
-          PanelPeriodCost: "{}間のコスト",
-          PanelPeriodTokens: "{}間のトークン",
-          PanelTopModelPrefix: "トップモデル",
-          PanelEstimatedFromLocalLogs: "ローカルログから推定",
-          PanelZoom: "ズーム",
-          UpdatedDaysAgo: "{}日前",
-        },
-        "japanese",
-      ),
-    );
-    tauriMocks.getProviderChartData.mockResolvedValue({
-      providerId: "codex",
-      costHistory: [{ date: "2026-05-24", value: 1.23 }],
-      creditsHistory: [],
-      usageBreakdown: [],
-      localUsage: {
-        todayCost: null,
-        thirtyDayCost: 1.23,
-        thirtyDayTokens: 584_000,
-        periodCost: 1.23,
-        periodTokens: 584_000,
-        reportingPeriod: "rolling:30",
-        latestTokens: 1200,
-        topModel: "gpt-5.5",
-        estimateNote: "Estimated from local logs",
-        tokenCostUpdatedAtMs: 1234,
-      },
-    });
-
-    const { container } = renderTrayPanel([provider("codex", "Codex", 35)]);
-
-    await waitFor(() => {
-      expect(
-        container.querySelector('.provider-grid__item[aria-label="すべてのプロバイダー"]'),
-      ).not.toBeNull();
-    });
-    expect(container.querySelector(".provider-grid__item")?.textContent).toContain("すべて");
-    expect(screen.getByText("ズーム")).toBeInTheDocument();
-    expect(screen.getByLabelText("ズーム")).toBeInTheDocument();
-    expect(screen.getByText("更新")).toBeInTheDocument();
-    expect(screen.getByText("設定...")).toBeInTheDocument();
-    expect(screen.getByText("CodexBar について")).toBeInTheDocument();
-    expect(screen.getByText("終了")).toBeInTheDocument();
-    expect(await screen.findByText("30日間のコスト")).toBeInTheDocument();
-    expect(container.querySelector(".menu-card__subtitle")?.textContent).toContain("日前");
-    expect(screen.getByText("最新トークン")).toBeInTheDocument();
-    expect(screen.getByText("トップモデル: gpt-5.5")).toBeInTheDocument();
-    expect(screen.getByText("ローカルログから推定")).toBeInTheDocument();
-  });
-
-  it("localizes the expanded dense grid collapse label in Japanese", async () => {
-    tauriMocks.getLocaleStrings.mockResolvedValue(
-      buildBundle(
-        {
-          PanelAllProviders: "すべてのプロバイダー",
-          PanelAllProvidersShort: "すべて",
-          PanelShowAllProviders: "すべてのプロバイダーを表示",
-          PanelShowFewerProviders: "表示を減らす",
-        },
-        "japanese",
-      ),
-    );
-    const providers = TEST_PROVIDER_CATALOG.map(([id, displayName], index) =>
-      provider(id, displayName, (index * 7) % 100),
-    );
-
-    const { container } = renderTrayPanel(providers);
-
-    await waitFor(() => {
-      expect(container.querySelector(".provider-grid--compact")).not.toBeNull();
-    });
-
-    fireEvent.click(
-      container.querySelector<HTMLButtonElement>(
-        '.provider-grid__item--more[aria-label="すべてのプロバイダーを表示"]',
-      )!,
-    );
-
-    expect(await screen.findByText("表示を減らす")).toBeInTheDocument();
-  });
-
-  it.each([
-    [1, true],
-    [2, true],
-    [5, true],
-    [6, false],
-    [12, false],
-  ])("uses expected density for %i providers plus overview", async (providerCount, shouldBeSparse) => {
-      const providers = [
-        provider("codex", "Codex"),
-        provider("claude", "Claude"),
-        provider("copilot", "GitHub Copilot"),
-        provider("cursor", "Cursor"),
-        provider("gemini", "Gemini"),
-        provider("kiro", "Kiro"),
-        provider("zai", "z.ai"),
-        provider("minimax", "MiniMax"),
-        provider("vertexai", "Vertex AI"),
-        provider("augment", "Augment"),
-        provider("opencode", "OpenCode"),
-        provider("kimi", "Kimi"),
-      ].slice(0, providerCount);
-
-      const { container } = renderTrayPanel(providers);
-
-      await waitFor(() => {
-        expect(container.querySelector(".provider-grid")).not.toBeNull();
-      });
-
-      const grid = container.querySelector(".provider-grid");
-      expect(grid?.classList.contains("provider-grid--sparse")).toBe(
-        shouldBeSparse,
-      );
-    },
-  );
-
-  it("only requests chart data for providers that can render charts", async () => {
-    renderTrayPanel([
-      provider("codex", "Codex"),
-      provider("claude", "Claude"),
-      provider("copilot", "GitHub Copilot"),
-      provider("cursor", "Cursor"),
-      provider("deepseek", "DeepSeek"),
-    ]);
-
-    await waitFor(() => {
-      expect(tauriMocks.getProviderChartData).toHaveBeenCalledTimes(2);
-    });
-
-    expect(tauriMocks.getProviderChartData).toHaveBeenCalledWith("codex", undefined);
-    expect(tauriMocks.getProviderChartData).toHaveBeenCalledWith("claude", undefined);
-  });
-
-  it("renders providers in settings catalog order instead of fetch completion order", async () => {
-    const catalog: ProviderCatalogEntry[] = [
-      { id: "codex", displayName: "Codex", cookieDomain: null },
-      { id: "claude", displayName: "Claude", cookieDomain: null },
-      { id: "cursor", displayName: "Cursor", cookieDomain: null },
-      { id: "factory", displayName: "Factory", cookieDomain: null },
-      { id: "gemini", displayName: "Gemini", cookieDomain: null },
-    ];
-    const providers = [
-      provider("gemini", "Gemini", 10),
-      provider("cursor", "Cursor", 20),
-      { ...provider("codex", "Codex", 80), error: "Authentication required" },
-      provider("factory", "Factory", 30),
-      { ...provider("claude", "Claude", 40), error: "Claude sign-in missing" },
-    ];
-
-    const { container } = renderTrayPanel(
-      providers,
-      { enabledProviders: catalog.map((entry) => entry.id) },
-      catalog,
-    );
-
-    await waitFor(() => {
-      expect(container.querySelectorAll(".provider-grid__item")).toHaveLength(6);
-    });
-
-    const labels = Array.from(container.querySelectorAll(".provider-grid__item"))
-      .map((node) => node.getAttribute("aria-label"));
-    expect(labels).toEqual([
-      "All providers",
-      "Codex",
-      "Claude",
-      "Cursor",
-      "Factory",
-      "Gemini",
-    ]);
-    expect(
-      Array.from(container.querySelectorAll(".menu-card__name")).map(
-        (node) => node.textContent,
-      ),
-    ).toEqual(["Codex", "Claude", "Cursor", "Factory", "Gemini"]);
-  });
-
-  it("shows all quota rows in compact Overview when explicitly selected (0.62.0 #2616)", async () => {
-    const { container } = renderTrayPanel(
-      [providerWithThreeQuotaWindows("codex", "Codex")],
-      { overviewLayout: "compact" },
-    );
-
-    await waitFor(() => {
-      expect(container.querySelector(".menu-stack__item")).not.toBeNull();
-    });
-
-    expect(container.querySelectorAll(".menu-metric")).toHaveLength(3);
-  });
-
-  it("uses independent columns for a wide user-sized overview", async () => {
-    tauriMocks.flyoutStoredSize.mockResolvedValue([700, 700]);
-    const providers = [
-      provider("codex", "Codex"),
-      provider("claude", "Claude"),
-      provider("antigravity", "Antigravity"),
-      provider("copilot", "GitHub Copilot"),
-    ];
-
-    const { container } = renderTrayPanel(providers, {
-      enabledProviders: providers.map((snapshot) => snapshot.providerId),
-    });
-
-    await waitFor(() => {
-      expect(container.querySelector(".tray-panel-reveal--usersized")).not.toBeNull();
-    });
-
-    expect(
-      Array.from(container.querySelectorAll(".menu-stack__column")).map((column) =>
-        Array.from(column.querySelectorAll(".menu-stack__item")).map(
-          (item) => item.id,
-        ),
-      ),
-    ).toEqual([
-      ["card-codex", "card-antigravity"],
-      ["card-claude", "card-copilot"],
-    ]);
-    expect(container.querySelector(".menu-stack__sep")).toBeNull();
-  });
-
-  it("keeps the stacked layout when the saved flyout width is narrow", async () => {
-    vi.spyOn(window, "innerWidth", "get").mockReturnValue(700);
-    tauriMocks.flyoutStoredSize.mockResolvedValue([500, 700]);
-    const providers = [
-      provider("codex", "Codex"),
-      provider("claude", "Claude"),
-      provider("antigravity", "Antigravity"),
-      provider("copilot", "GitHub Copilot"),
-    ];
-
-    const { container } = renderTrayPanel(providers, {
-      enabledProviders: providers.map((snapshot) => snapshot.providerId),
-    });
-
-    await waitFor(() => {
-      expect(container.querySelector(".tray-panel-reveal--usersized")).not.toBeNull();
-    });
-
-    expect(container.querySelector(".menu-stack__column")).toBeNull();
-    expect(container.querySelectorAll(".menu-stack__sep")).toHaveLength(3);
-  });
-
-  it("collapses and expands the full provider catalog in the dense tray grid", async () => {
-    const providers = TEST_PROVIDER_CATALOG.map(([id, displayName], index) =>
-      provider(id, displayName, (index * 7) % 100),
-    );
-
-    const { container } = renderTrayPanel(providers);
-
-    await waitFor(() => {
-      expect(container.querySelectorAll(".provider-grid__item")).toHaveLength(
-        20,
-      );
-    });
-
-    const grid = container.querySelector(".provider-grid");
-    expect(grid?.classList.contains("provider-grid--sparse")).toBe(false);
-    expect(grid?.classList.contains("provider-grid--compact")).toBe(true);
-    expect(grid?.getAttribute("data-expanded")).toBe("false");
-    expect(grid?.getAttribute("data-provider-count")).toBe(
-      String(providers.length + 1),
-    );
-    expect(container.querySelectorAll(".menu-stack__item")).toHaveLength(4);
-
-    const expand = container.querySelector<HTMLButtonElement>(
-      '.provider-grid__item--more[aria-label="Show all providers"]',
-    );
-    expect(expand).not.toBeNull();
-    expect(expand?.textContent).toContain(`+${providers.length - 18}`);
-
-    fireEvent.click(expand!);
-
-    await waitFor(() => {
-      expect(container.querySelectorAll(".provider-grid__item")).toHaveLength(
-        providers.length + 2,
-      );
-    });
-    expect(grid?.getAttribute("data-expanded")).toBe("true");
-    expect(container.querySelectorAll(".menu-stack__item")).toHaveLength(
-      providers.length,
-    );
-    for (const [id, displayName] of TEST_PROVIDER_CATALOG) {
-      expect(
-        container.querySelector(`.provider-grid__item[aria-label="${displayName}"]`),
-        id,
-      ).not.toBeNull();
-    }
-  });
-
-  it("uses compact provider labels for huge catalogs without losing full accessible labels", async () => {
-    const providers = TEST_PROVIDER_CATALOG.slice(0, 36).map(
-      ([id, displayName], index) => provider(id, displayName, (index * 7) % 100),
-    );
-
-    const { container } = renderTrayPanel(providers);
-
-    await waitFor(() => {
-      expect(container.querySelector(".provider-grid--compact")).not.toBeNull();
-    });
-
-    const expand = container.querySelector<HTMLButtonElement>(
-      '.provider-grid__item--more[aria-label="Show all providers"]',
-    );
-    expect(expand).not.toBeNull();
-
-    fireEvent.click(expand!);
-
-    await waitFor(() => {
-      expect(
-        container.querySelector('.provider-grid__item[aria-label="Copilot"]'),
-      ).not.toBeNull();
-    });
-
-    const copilot = container.querySelector(
-      '.provider-grid__item[aria-label="Copilot"]',
-    );
-    expect(copilot).not.toBeNull();
-    expect(copilot?.getAttribute("aria-label")).toBe("Copilot");
-    expect(copilot?.querySelector(".provider-grid__label")?.textContent).toBe(
-      "Copi",
-    );
-  });
-
-  it("provider grid indicator follows the show-as-used setting", async () => {
-    const { container, rerender } = renderTrayPanel(
-      [provider("claude", "Claude", 35)],
-      { showAsUsed: true },
-    );
-
-    await waitFor(() => {
-      const track = container.querySelector<HTMLElement>(
-        ".provider-grid__weekly-track",
-      );
-      expect(track?.style.getPropertyValue("--weekly-pct")).toBe("35%");
-    });
-
-    tauriMocks.getCachedProviders.mockResolvedValue([
-      provider("claude", "Claude", 35),
-    ]);
-    tauriMocks.getSettingsSnapshot.mockResolvedValue(settings({ showAsUsed: false }));
-    rerender(
-      <LocaleProvider>
-        <TrayPanel state={bootstrap({ showAsUsed: false })} />
-      </LocaleProvider>,
-    );
-
-    await waitFor(() => {
-      const track = container.querySelector<HTMLElement>(
-        ".provider-grid__weekly-track",
-      );
-      expect(track?.style.getPropertyValue("--weekly-pct")).toBe("65%");
-    });
-  });
-
-  it("hides provider grid icons when the display setting is disabled", async () => {
-    const { container } = renderTrayPanel(
-      [provider("codex", "Codex"), provider("claude", "Claude")],
-      { switcherShowsIcons: false },
-    );
-
-    await waitFor(() => {
-      expect(container.querySelector(".provider-grid")).not.toBeNull();
-    });
-
-    const grid = container.querySelector(".provider-grid");
-    expect(grid?.getAttribute("data-show-icons")).toBe("false");
-    expect(grid?.classList.contains("provider-grid--no-icons")).toBe(true);
-    expect(container.querySelector(".provider-icon")).toBeNull();
-    expect(container.querySelector(".provider-grid__icon-overview")).toBeNull();
-  });
-
-  it("renders the default tray panel layout with no legacy window chrome", async () => {
-    // Pins the one dashboard layout: tray-variant surface, icon-first
-    // provider switcher, and the Zoom / Refresh / Settings... / About / Quit
-    // footer. The retired PopOut layout had a "CodexBar" title bar with
-    // window controls and a Settings / About / Quit footer without Zoom or
-    // Refresh.
-    const { container } = renderTrayPanel([
-      provider("claude", "Claude", 35),
-      provider("codex", "Codex", 20),
-    ]);
-
-    await waitFor(() => {
-      expect(container.querySelector(".menu-surface__footer-zoom")).not.toBeNull();
-    });
-
-    const surface = container.querySelector(".menu-surface");
-    expect(surface?.classList.contains("menu-surface--tray")).toBe(true);
-    expect(container.querySelector(".menu-surface--popout")).toBeNull();
-    expect(container.querySelector(".popout-titlebar")).toBeNull();
-    expect(container.querySelector(".popout-scale-shell")).toBeNull();
-    expect(container.querySelector(".provider-grid")).not.toBeNull();
-
-    const footerLabels = Array.from(
-      container.querySelectorAll(".menu-surface__footer > *"),
-    ).map((el) => el.textContent ?? "");
-    expect(footerLabels[0]).toContain("Zoom");
-    expect(footerLabels.slice(1).map((label) => label.replace(/Ctrl\+.*/, ""))).toEqual([
-      "↻Refresh",
-      "⚙Settings...",
-      "ⓘAbout CodexBar",
-      "⌧Quit",
-    ]);
-    expect(tauriMocks.setSurfaceMode).not.toHaveBeenCalled();
-  });
-
-  it("renders the tray footer zoom slider above Refresh and persists trayScalePercent after the debounce", async () => {
-    const { container } = renderTrayPanel(
-      [provider("claude", "Claude", 35)],
-      { trayScalePercent: 120 },
-    );
-
-    await waitFor(() => {
-      expect(container.querySelector(".menu-surface__footer-zoom")).not.toBeNull();
-    });
-
-    const footerChildren = Array.from(
-      container.querySelectorAll(".menu-surface__footer > *"),
-    );
-    const zoomIndex = footerChildren.findIndex((el) =>
-      el.classList.contains("menu-surface__footer-zoom"),
-    );
-    const refreshIndex = footerChildren.findIndex(
-      (el) => el.textContent?.includes("Refresh"),
-    );
-    expect(zoomIndex).toBeGreaterThanOrEqual(0);
-    expect(refreshIndex).toBeGreaterThan(zoomIndex);
-
-    // Slider reflects the persisted settings value.
-    const slider = container.querySelector<HTMLInputElement>(
-      ".menu-surface__footer-zoom-slider",
-    )!;
-    expect(slider).not.toBeNull();
-    expect(slider.value).toBe("120");
-    expect(slider.min).toBe("100");
-    expect(slider.max).toBe("200");
-    expect(slider.step).toBe("5");
-    expect(
-      container.querySelector(".menu-surface__footer-zoom-value")?.textContent,
-    ).toBe("120%");
-
-    fireEvent.change(slider, { target: { value: "150" } });
-
-    // Live preview: thumb and readout update immediately from local state…
-    expect(slider.value).toBe("150");
-    expect(
-      container.querySelector(".menu-surface__footer-zoom-value")?.textContent,
-    ).toBe("150%");
-
-    // …while persistence trails the ~250ms debounce (not synchronous).
-    expect(tauriMocks.updateSettings).not.toHaveBeenCalled();
-    await waitFor(() => {
-      expect(tauriMocks.updateSettings).toHaveBeenCalledWith({
-        trayScalePercent: 150,
-      });
-    });
-    expect(tauriMocks.updateSettings).toHaveBeenCalledTimes(1);
-  });
-
-  it("reveals the tray panel if the native resize pass fails", async () => {
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    windowMocks.getCurrentWindow.mockReturnValue({
-      setSize: vi.fn().mockRejectedValue(new Error("resize failed")),
-      close: vi.fn().mockResolvedValue(undefined),
-      scaleFactor: vi.fn().mockResolvedValue(1),
-      onResized: vi.fn().mockResolvedValue(() => {}),
-      innerSize: vi.fn().mockResolvedValue({ width: 328, height: 200 }),
-    });
-
-    const { container } = renderTrayPanel([provider("claude", "Claude", 35)]);
-
-    await waitFor(() => {
-      expect(container.querySelector(".tray-panel-reveal--ready")).not.toBeNull();
-    });
-
-    warn.mockRestore();
-  });
-
-  it("does not resize the native tray window for usage-only provider updates", async () => {
-    const setSize = vi.fn().mockResolvedValue(undefined);
-    windowMocks.getCurrentWindow.mockReturnValue({
-      setSize,
-      close: vi.fn().mockResolvedValue(undefined),
-      scaleFactor: vi.fn().mockResolvedValue(1),
-      onResized: vi.fn().mockResolvedValue(() => {}),
-      innerSize: vi.fn().mockResolvedValue({ width: 328, height: 200 }),
-    });
-
-    const { container } = renderTrayPanel([provider("claude", "Claude", 35)]);
-
-    await waitFor(() => {
-      expect(container.querySelector(".tray-panel-reveal--ready")).not.toBeNull();
-    });
-    setSize.mockClear();
-    tauriMocks.reanchorTrayPanel.mockClear();
-
-    act(() => {
-      emitEvent("provider-updated", provider("claude", "Claude", 52));
-    });
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 200));
-    });
-
-    expect(setSize).not.toHaveBeenCalled();
-    expect(tauriMocks.reanchorTrayPanel).not.toHaveBeenCalled();
-  });
-
-  it("reserves dense all-provider height on first layout", async () => {
-    const setSize = vi.fn().mockResolvedValue(undefined);
-    windowMocks.getCurrentWindow.mockReturnValue({
-      setSize,
-      close: vi.fn().mockResolvedValue(undefined),
-      scaleFactor: vi.fn().mockResolvedValue(1),
-      onResized: vi.fn().mockResolvedValue(() => {}),
-      innerSize: vi.fn().mockResolvedValue({ width: 328, height: 200 }),
-    });
-    const denseProviders = TEST_PROVIDER_CATALOG.slice(0, 36).map(([id, displayName]) =>
-      provider(id, displayName),
-    );
-
-    renderTrayPanel(denseProviders, {
-      enabledProviders: denseProviders.map((snapshot) => snapshot.providerId),
-    });
-
-    await waitFor(() => {
-      expect(setSize).toHaveBeenCalledWith(
-        expect.objectContaining({ width: 328, height: 776 }),
-      );
-    });
-  });
-
-  it("keeps provider detail mode tall enough for context actions and footer", async () => {
-    const setSize = vi.fn().mockResolvedValue(undefined);
-    windowMocks.getCurrentWindow.mockReturnValue({
-      setSize,
-      close: vi.fn().mockResolvedValue(undefined),
-      scaleFactor: vi.fn().mockResolvedValue(1),
-      onResized: vi.fn().mockResolvedValue(() => {}),
-      innerSize: vi.fn().mockResolvedValue({ width: 328, height: 200 }),
-    });
-    const errorProvider = {
-      ...provider("abacus", "Abacus AI", 0),
-      error: "Source mode `Cli` not supported for this provider",
-    };
-
-    const { container } = renderTrayPanel([errorProvider]);
-
-    await waitFor(() => {
-      expect(container.querySelector(".tray-panel-reveal--ready")).not.toBeNull();
-    });
-    setSize.mockClear();
-
-    fireEvent.click(
-      container.querySelector<HTMLButtonElement>(
-        '.provider-grid__item[aria-label="Abacus AI"]',
-      )!,
-    );
-
-    await waitFor(() => {
-      expect(setSize).toHaveBeenCalledWith(
-        expect.objectContaining({ width: 328, height: 420 }),
-      );
-    });
-  });
-
-  it("scales the auto-fit measure by the active tray zoom before clamping (#265)", async () => {
-    const setSize = vi.fn().mockResolvedValue(undefined);
-    windowMocks.getCurrentWindow.mockReturnValue({
-      setSize,
-      close: vi.fn().mockResolvedValue(undefined),
-      scaleFactor: vi.fn().mockResolvedValue(1),
-      onResized: vi.fn().mockResolvedValue(() => {}),
-      innerSize: vi.fn().mockResolvedValue({ width: 328, height: 200 }),
-    });
-    // jsdom has no layout engine (scrollHeight always reads 0), so pin it
-    // globally to a deterministic PRE-zoom content height: TrayPanel applies
-    // `zoom: trayScale` via CSS and the hook must size the window in POST-zoom
-    // px or tall cards clip below the fold (#265).
-    const scrollHeight = vi
-      .spyOn(Element.prototype, "scrollHeight", "get")
-      .mockReturnValue(505);
-
-    const first = renderTrayPanel([provider("codex", "Codex", 61)], {
-      trayScalePercent: 150,
-    });
-
-    // 505 raw × 1.5 zoom = 757.5 → 758 rounded, + the 4px fudge = 762.
-    await waitFor(() => {
-      expect(setSize).toHaveBeenCalledWith(
-        expect.objectContaining({ width: 328, height: 762 }),
-      );
-    });
-    first.unmount();
-    setSize.mockClear();
-
-    // Same zoom, taller content: round(700 × 1.5) + 4 = 1054 exceeds the
-    // mocked work-area cap (900 - 16 = 884), so the clamp still wins.
-    scrollHeight.mockReturnValue(700);
-    renderTrayPanel([provider("codex", "Codex", 61)], {
-      trayScalePercent: 150,
-    });
-
-    await waitFor(() => {
-      expect(setSize).toHaveBeenCalledWith(
-        expect.objectContaining({ width: 328, height: 884 }),
-      );
-    });
+    const settingsBtn = screen.getByRole("button", { name: "精简设置" });
+    fireEvent.click(settingsBtn);
+    expect(screen.getByTestId("tray-inline-settings")).toBeInTheDocument();
+    expect(screen.getByText("D:\\IseeUsage\\data")).toBeInTheDocument();
   });
 });

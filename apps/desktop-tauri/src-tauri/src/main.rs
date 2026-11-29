@@ -33,6 +33,51 @@ use tauri::Manager;
 
 const PROOF_ACTIVATION_DELAY: Duration = Duration::from_millis(0);
 const VISIBLE_START_ACTIVATION_DELAY: Duration = Duration::from_millis(500);
+const PORTABLE_DATA_DIR_ENV: &str = "ISEEUSAGE_DATA_DIR";
+const WEBVIEW2_USER_DATA_ENV: &str = "WEBVIEW2_USER_DATA_FOLDER";
+const ISEEUSAGE_LOG_STEM_ENV: &str = "ISEEUSAGE_LOG_STEM";
+const ISEEUSAGE_DESKTOP_LOG_STEM: &str = "iseeusage-desktop";
+
+fn resolve_portable_data_dir(
+    env_override: Option<std::ffi::OsString>,
+    exe_path: Option<std::path::PathBuf>,
+    cwd: Option<std::path::PathBuf>,
+) -> std::path::PathBuf {
+    if let Some(dir) = env_override {
+        let trimmed = dir.to_string_lossy().trim().to_string();
+        if !trimmed.is_empty() {
+            return std::path::PathBuf::from(trimmed);
+        }
+    }
+    if let Some(parent) = exe_path.as_deref().and_then(|p| p.parent()) {
+        return parent.join("data");
+    }
+    cwd.unwrap_or_else(|| std::path::PathBuf::from("."))
+        .join("data")
+}
+
+/// Configure portable data and WebView2 directories before logging or Tauri
+/// starts so IseeUsage stays fully isolated from any CodexBar installation.
+fn configure_portable_environment() {
+    let data_dir = resolve_portable_data_dir(
+        std::env::var_os(PORTABLE_DATA_DIR_ENV),
+        std::env::current_exe().ok(),
+        std::env::current_dir().ok(),
+    );
+    let webview2_dir = data_dir.join("webview2");
+    let _ = std::fs::create_dir_all(&data_dir);
+    let _ = std::fs::create_dir_all(&webview2_dir);
+
+    // SAFETY: called at the very top of `main()` before any worker threads,
+    // logging subscribers, or Tauri/WebView2 runtimes are spawned, so no
+    // concurrent environment reads or writes can occur.
+    unsafe {
+        std::env::set_var(PORTABLE_DATA_DIR_ENV, &data_dir);
+        std::env::set_var(WEBVIEW2_USER_DATA_ENV, &webview2_dir);
+        std::env::set_var(ISEEUSAGE_LOG_STEM_ENV, ISEEUSAGE_DESKTOP_LOG_STEM);
+        std::env::set_var("CODEXBAR_PROCESS", "desktop");
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct LaunchBehavior {
@@ -131,10 +176,7 @@ fn should_suppress_blur_dismiss(launch: LaunchBehavior, proof_mode: bool) -> boo
 }
 
 fn main() {
-    // Per-process log file names: the shell writes codexbar-desktop.log so
-    // its cached handle never blocks the CLI's rotation on Windows.
-    // SAFETY: runs before any thread spawns; no concurrent env access exists.
-    unsafe { std::env::set_var("CODEXBAR_PROCESS", "desktop") };
+    configure_portable_environment();
     codexbar::logging::install_panic_hook();
     codexbar::logging::init(false, false).expect("failed to initialize logging");
 
@@ -454,7 +496,7 @@ fn main() {
             }
         })
         .build(context)
-        .expect("failed to build CodexBar desktop shell")
+        .expect("failed to build IseeUsage desktop shell")
         .run(|_app, event| {
             if matches!(event, tauri::RunEvent::Exit) {
                 stay_awake::shutdown();
@@ -578,5 +620,29 @@ mod tests {
     fn visible_start_delays_stay_short() {
         assert_eq!(PROOF_ACTIVATION_DELAY, Duration::ZERO);
         assert!(VISIBLE_START_ACTIVATION_DELAY <= Duration::from_millis(500));
+    }
+
+    #[test]
+    fn portable_data_dir_prefers_env_then_exe_parent_data() {
+        let from_env = resolve_portable_data_dir(
+            Some(std::ffi::OsString::from(r"D:\Custom\IseeUsageData")),
+            Some(std::path::PathBuf::from(r"D:\App\IseeUsage.exe")),
+            Some(std::path::PathBuf::from(r"D:\Cwd")),
+        );
+        assert_eq!(from_env, std::path::PathBuf::from(r"D:\Custom\IseeUsageData"));
+
+        let from_exe = resolve_portable_data_dir(
+            Some(std::ffi::OsString::from("   ")),
+            Some(std::path::PathBuf::from(r"D:\App\IseeUsage.exe")),
+            Some(std::path::PathBuf::from(r"D:\Cwd")),
+        );
+        assert_eq!(from_exe, std::path::PathBuf::from(r"D:\App\data"));
+
+        let from_cwd = resolve_portable_data_dir(
+            None,
+            None,
+            Some(std::path::PathBuf::from(r"D:\Cwd")),
+        );
+        assert_eq!(from_cwd, std::path::PathBuf::from(r"D:\Cwd\data"));
     }
 }

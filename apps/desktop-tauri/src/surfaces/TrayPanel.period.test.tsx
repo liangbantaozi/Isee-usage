@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const tauriMocks = vi.hoisted(() => ({
@@ -7,187 +7,206 @@ const tauriMocks = vi.hoisted(() => ({
   refreshProvidersIfStale: vi.fn(),
   getSettingsSnapshot: vi.fn(),
   updateSettings: vi.fn(),
-  getUpdateState: vi.fn(),
-  checkForUpdates: vi.fn(),
-  downloadUpdate: vi.fn(),
-  applyUpdate: vi.fn(),
-  dismissUpdate: vi.fn(),
-  openReleasePage: vi.fn(),
-  setSurfaceMode: vi.fn(),
   dismissTrayPanel: vi.fn(),
-  beginFlyoutGesture: vi.fn().mockResolvedValue(undefined),
-  endFlyoutGesture: vi.fn().mockResolvedValue(undefined),
-  openSettingsWindow: vi.fn(),
-  quitApp: vi.fn(),
-  getWorkAreaRect: vi.fn(),
-  reanchorTrayPanel: vi.fn(),
   revealTrayPanelWindow: vi.fn(),
-  flyoutStoredSize: vi.fn().mockResolvedValue(null),
-  setFlyoutSize: vi.fn().mockResolvedValue(undefined),
   openProviderDashboard: vi.fn(),
-  openProviderStatusPage: vi.fn(),
-  getProviderChartData: vi.fn(),
-  getCurrentSurfaceState: vi.fn(),
-  getLocaleStrings: vi.fn(),
-  setUiLanguage: vi.fn(),
-  getDeepSeekPricingStatus: vi.fn().mockResolvedValue(null),
-  getUsageSpendSummary: vi.fn(),
-  claudeReconciliationState: vi.fn().mockResolvedValue(null),
+  openExternalUrl: vi.fn(),
+  getAppInfo: vi.fn(),
 }));
 
 const eventMocks = vi.hoisted(() => ({
-  listen: vi.fn(),
-}));
-
-const windowMocks = vi.hoisted(() => ({
-  getCurrentWindow: vi.fn(() => ({
-    setSize: vi.fn().mockResolvedValue(undefined),
-    close: vi.fn().mockResolvedValue(undefined),
-    scaleFactor: vi.fn().mockResolvedValue(1),
-    onResized: vi.fn().mockResolvedValue(() => {}),
-    innerSize: vi.fn().mockResolvedValue({ width: 328, height: 200 }),
-  })),
-  LogicalSize: vi.fn((width: number, height: number) => ({ width, height })),
-  PhysicalSize: vi.fn((width: number, height: number) => ({ width, height })),
+  listen: vi.fn().mockResolvedValue(() => {}),
 }));
 
 vi.mock("../lib/tauri", () => tauriMocks);
 vi.mock("@tauri-apps/api/event", () => eventMocks);
-vi.mock("@tauri-apps/api/window", () => windowMocks);
 
 import TrayPanel from "./TrayPanel";
-import { LocaleProvider } from "../i18n/LocaleProvider";
-import { buildBundle } from "../test/localeHarness";
-import type { ProviderUsageSnapshot, SettingsSnapshot } from "../types/bridge";
+import type { BootstrapState, ProviderUsageSnapshot, SettingsSnapshot } from "../types/bridge";
 
-function rateWindow(used: number) {
+function makeSettings(): SettingsSnapshot {
   return {
-    usedPercent: used,
-    remainingPercent: 100 - used,
-    windowMinutes: null,
-    resetsAt: null,
-    resetDescription: null,
-    isExhausted: false,
-    reservePercent: null,
-    reserveDescription: null,
+    enabledProviders: ["antigravity", "codex", "claude", "doubao"],
+    refreshIntervalSecs: 300,
+    adaptiveRefresh: false,
+    refreshAllProvidersOnMenuOpen: false,
+    lowPowerMode: false,
+    startAtLogin: false,
+    startMinimized: false,
+    showNotifications: false,
+    soundEnabled: false,
+    notificationSoundTheme: "windows",
+    notificationSoundPaths: {
+      predictiveWarning: null,
+      highUsage: null,
+      criticalUsage: null,
+      exhausted: null,
+      statusIssue: null,
+      sessionDepleted: null,
+      sessionRestored: null,
+    },
+    highUsageThreshold: 80,
+    criticalUsageThreshold: 95,
+    predictivePaceWarningEnabled: false,
+    credentialExpiryNotificationsEnabled: false,
+    trayIconMode: "single",
+    switcherShowsIcons: true,
+    menuBarShowsHighestUsage: false,
+    menuBarShowsPercent: false,
+    menuBarColorPace: false,
+    showAsUsed: false,
+    showAllTokenAccountsInMenu: false,
+    enableAnimations: true,
+    resetTimeRelative: true,
+    showResetWhenExhausted: false,
+    menuBarDisplayMode: "detailed",
+    overviewLayout: "detailed",
+    hidePersonalInfo: false,
+    updateChannel: "stable",
+    autoDownloadUpdates: false,
+    installUpdatesOnQuit: false,
+    globalShortcut: "",
+    switcherShortcuts: {},
+    codexCustomSessionsDirs: [],
+    uiLanguage: "chinese",
+    theme: "light",
+    windowScalePercent: 100,
+    trayScalePercent: 100,
+    trayPanelAlwaysOnTop: false,
+    powertoysStatusPipeEnabled: false,
+    claudeAvoidKeychainPrompts: false,
+    codexSparkUsageVisible: true,
+    disableKeychainAccess: false,
+    providerMetrics: {},
+    floatBarEnabled: false,
+    floatBarOpacity: 80,
+    floatBarScale: 100,
+    floatBarOrientation: "horizontal",
+    floatBarStyle: "floating",
+    floatBarClickThrough: false,
+    floatBarProviderIds: [],
+    floatBarDarkText: false,
+    floatBarShowResetInline: false,
+    floatBarShowCost: false,
+    claudeDailyRoutinesUsageVisible: true,
+    claudeAllowReadingClaudeCodeCredentials: false,
+    alibabaTokenPlanRegion: "cn",
+    weeklyProgressWorkDays: null,
+    costSummaryDisplayStyle: "compact",
+    providerAccentColors: {},
   };
 }
 
-const codex: ProviderUsageSnapshot = {
-  providerId: "codex",
-  displayName: "Codex",
-  primary: rateWindow(35),
-  selectedMetric: rateWindow(35),
-  primaryLabel: "Monthly",
-  secondary: null,
-  modelSpecific: null,
-  tertiary: null,
-  extraRateWindows: [],
-  cost: null,
-  planName: null,
-  accountEmail: null,
-  sourceLabel: "auto",
-  updatedAt: "2026-05-24T00:00:00Z",
-  error: null,
-  errorState: "ready",
-  pace: null,
-  accountOrganization: null,
-  trayStatusLabel: null,
-  fetchDurationMs: null,
-};
-
-const settings = {
-  enabledProviders: ["codex"],
-  refreshIntervalSecs: 300,
-  adaptiveRefresh: false,
-  refreshAllProvidersOnMenuOpen: false,
-  lowPowerMode: false,
-  highUsageThreshold: 70,
-  criticalUsageThreshold: 90,
-  trayIconMode: "single",
-  switcherShowsIcons: true,
-  showAsUsed: true,
-  resetTimeRelative: true,
-  overviewLayout: "detailed",
-  hidePersonalInfo: false,
-  uiLanguage: "english",
-  theme: "dark",
-  windowScalePercent: 125,
-  trayScalePercent: 100,
-  trayPanelAlwaysOnTop: false,
-  providerMetrics: {},
-  costSummaryDisplayStyle: "compact",
-  costReportingPeriod: "rolling:7",
-  providerAccentColors: {},
-} as unknown as SettingsSnapshot;
-
-describe("TrayPanel History window", () => {
+describe("TrayPanel reset time & plan without window", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    tauriMocks.getCachedProviders.mockResolvedValue([codex]);
-    tauriMocks.getSettingsSnapshot.mockResolvedValue(settings);
-    tauriMocks.updateSettings.mockResolvedValue(settings);
+    tauriMocks.getCachedProviders.mockResolvedValue([]);
     tauriMocks.refreshProviders.mockResolvedValue(undefined);
     tauriMocks.refreshProvidersIfStale.mockResolvedValue(undefined);
+    tauriMocks.getSettingsSnapshot.mockResolvedValue(makeSettings());
+    tauriMocks.updateSettings.mockResolvedValue(makeSettings());
     tauriMocks.dismissTrayPanel.mockResolvedValue(undefined);
-    tauriMocks.reanchorTrayPanel.mockResolvedValue(undefined);
-    tauriMocks.getWorkAreaRect.mockResolvedValue({ x: 0, y: 0, width: 1440, height: 900 });
-    tauriMocks.getCurrentSurfaceState.mockResolvedValue({
-      mode: "trayPanel",
-      target: { kind: "summary" },
+    tauriMocks.revealTrayPanelWindow.mockResolvedValue(undefined);
+    tauriMocks.getAppInfo.mockResolvedValue({
+      name: "IseeUsage",
+      version: "0.1.0",
+      buildNumber: "dev",
+      updateChannel: "stable",
+      tagline: "Windows 轻量 AI 平台剩余额度托盘工具",
+      dataDir: ".\\data\\",
     });
-    tauriMocks.getUpdateState.mockResolvedValue({
-      status: "idle",
-      version: null,
-      error: null,
-      progress: null,
-      releaseUrl: null,
-      canDownload: false,
-      canApply: false,
-      lastCheckedAt: null,
-    });
-    tauriMocks.getProviderChartData.mockResolvedValue({
-      providerId: "codex",
-      costHistory: [],
-      creditsHistory: [],
-      usageBreakdown: [],
-      localUsage: null,
-    });
-    tauriMocks.getLocaleStrings.mockResolvedValue(buildBundle({}));
-    eventMocks.listen.mockResolvedValue(() => {});
   });
 
-  it("totals the Overview spend over the selected History window", async () => {
-    tauriMocks.getUsageSpendSummary.mockResolvedValue({
-      contract: {},
-      reportingPeriod: "rolling:7",
-      reportingDay: "2026-09-29",
-      dashboardTimezone: "UTC",
-      rows: [
-        {
-          providerId: "codex",
-          displayName: "Codex",
-          sevenDay: 9,
-          thirtyDay: 2,
-          periodCost: 9,
-          periodTokens: 900,
-          currency: "USD",
-          source: "local",
-          includedInOverview: true,
-        },
-      ],
+  it("displays reset time and marks informational-only plans as 套餐无此窗口", async () => {
+    const codexNoWindow: ProviderUsageSnapshot = {
+      providerId: "codex",
+      displayName: "Codex",
+      primary: {
+        usedPercent: 0,
+        remainingPercent: 100,
+        windowMinutes: 300,
+        resetsAt: null,
+        resetDescription: "当前套餐不包含 5 小时会话窗口",
+        isExhausted: false,
+        isInformational: true,
+        reservePercent: null,
+        reserveDescription: null,
+      },
+      selectedMetric: {
+        usedPercent: 0,
+        remainingPercent: 100,
+        windowMinutes: 300,
+        resetsAt: null,
+        resetDescription: "当前套餐不包含 5 小时会话窗口",
+        isExhausted: false,
+        isInformational: true,
+        reservePercent: null,
+        reserveDescription: null,
+      },
+      primaryLabel: "5 小时会话窗口",
+      secondary: null,
+      modelSpecific: null,
+      tertiary: null,
+      extraRateWindows: [],
+      cost: null,
+      planName: null,
+      accountEmail: null,
+      sourceLabel: "Codex CLI",
+      updatedAt: "2026-11-29T06:20:00Z",
+      error: null,
+      errorState: "ready",
+      pace: null,
+      accountOrganization: null,
+      trayStatusLabel: null,
+      fetchDurationMs: null,
+    };
+
+    const claudeWithReset: ProviderUsageSnapshot = {
+      ...codexNoWindow,
+      providerId: "claude",
+      displayName: "Claude Code",
+      primary: {
+        usedPercent: 30,
+        remainingPercent: 70,
+        windowMinutes: 300,
+        resetsAt: null,
+        resetDescription: "2 小时 10 分后重置 · 16:30",
+        isExhausted: false,
+        isInformational: false,
+        reservePercent: null,
+        reserveDescription: null,
+      },
+      selectedMetric: {
+        usedPercent: 30,
+        remainingPercent: 70,
+        windowMinutes: 300,
+        resetsAt: null,
+        resetDescription: "2 小时 10 分后重置 · 16:30",
+        isExhausted: false,
+        isInformational: false,
+        reservePercent: null,
+        reserveDescription: null,
+      },
+    };
+
+    tauriMocks.getCachedProviders.mockResolvedValue([codexNoWindow, claudeWithReset]);
+
+    const bootstrap: BootstrapState = {
+      contractVersion: "v1",
+      providers: [],
+      settings: makeSettings(),
+    };
+
+    render(<TrayPanel state={bootstrap} />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId("provider-row-codex")).toHaveTextContent("套餐无此窗口");
     });
+    expect(screen.getByTestId("remaining-codex")).toHaveTextContent("—");
+    expect(screen.getByTestId("provider-row-claude")).toHaveTextContent("2 小时 10 分后重置 · 16:30");
 
-    render(
-      <LocaleProvider>
-        <TrayPanel state={{ contractVersion: "v1", providers: [], settings }} />
-      </LocaleProvider>,
-    );
-
-    expect(await screen.findByText("OverviewSpendPeriodTitle")).toBeInTheDocument();
-    expect(screen.getByText("$9.00")).toBeInTheDocument();
-    expect(screen.queryByText("$2.00")).not.toBeInTheDocument();
-    // The scan carries no explicit window: the backend resolves the saved one.
-    expect(tauriMocks.getUsageSpendSummary).toHaveBeenCalledWith();
+    // Expand Codex to verify explanation text
+    fireEvent.click(screen.getByTestId("provider-row-codex").querySelector("button")!);
+    expect(screen.getByTestId("provider-detail-codex")).toHaveTextContent("不记为 0%");
   });
 });

@@ -185,11 +185,8 @@ fn dedup_entries(entries: Vec<OpenCodexEntry>) -> Vec<OpenCodexEntry> {
 }
 
 fn cache_path() -> Option<PathBuf> {
-    dirs::cache_dir().map(|root| {
-        root.join("CodexBar")
-            .join("opencodex")
-            .join("usage-cache-v2.sqlite")
-    })
+    crate::logging::cache_root()
+        .map(|root| root.join("opencodex").join("usage-cache-v2.sqlite"))
 }
 
 fn open_cache(path: &Path) -> Option<Connection> {

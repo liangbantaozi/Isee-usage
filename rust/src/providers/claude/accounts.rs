@@ -98,9 +98,9 @@ impl AccountManager {
                 .ok_or_else(|| io::Error::other("Home directory not found."))?
                 .join(".claude.json")
         };
-        let root = dirs::config_dir()
+        let root = crate::logging::config_root()
             .ok_or_else(|| io::Error::other("Configuration directory not found."))?
-            .join("CodexBar/claude-accounts");
+            .join("claude-accounts");
         Ok(Self {
             root,
             config_dir,

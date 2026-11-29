@@ -1,212 +1,107 @@
-# Win-CodexBar
+# IseeUsage
 
-[English](./README.md) | [简体中文](./README.zh-CN.md) | [繁體中文（臺灣）](./README.zh-TW.md) | [日本語](./README.ja-JP.md) | [한국어](./README.ko-KR.md) | [Español mexicano](./README.es-MX.md) | [Português (Brasil)](./README.pt-BR.md) | [Türkçe](./README.tr-TR.md)
+**IseeUsage** 是一款采用 **Coldy 极寒美学** 风格的 Windows x64 独立便携 AI 额度监控托盘应用，基于 Tauri 2 + React + Rust 构建，让你无需频繁切换多个网页后台即可在系统托盘中快速掌握常用 AI 工具的额度与重置窗口。
 
-Win-CodexBar is a Windows system-tray app for keeping AI coding-tool usage visible without opening a dozen dashboards. It ports the spirit of [CodexBar](https://github.com/steipete/CodexBar) to a Tauri + React desktop shell backed by shared Rust provider logic.
+## 项目定位与上游基线
 
-<table>
-  <tr>
-    <td width="36%" align="center">
-      <img src="docs/images/tray-panel.png" alt="Win-CodexBar tray panel showing provider usage cards"/>
-    </td>
-    <td width="64%" align="center">
-      <img src="docs/images/settings-providers.png" alt="Win-CodexBar Providers settings page"/>
-    </td>
-  </tr>
-</table>
+- **产品形态**：Windows x64 单文件独立便携 `.exe`，无需安装程序，开箱即用。
+- **视觉风格**：Coldy 极寒深色美学，聚焦精简高效的托盘面板与设置体验。
+- **上游来源**：
+  - Windows 桌面端基线：[nesszer/Win-CodexBar](https://github.com/nesszer/Win-CodexBar)
+  - 原始 macOS 项目：[steipete/CodexBar](https://github.com/steipete/CodexBar)
+- **固定基线 Commit**：`v0.70.0`（`f0b45ed422513eaf3e58ef0e321e1b02424547be`）
 
-## Highlights
+## 首版四平台支持状态与已知限制
 
-- **56 providers** including Codex, Claude, Copilot, OpenRouter, Cursor, Gemini, DeepSeek, MiniMax, Kiro, Antigravity, Groq, Qoder, Sakana AI, CrossModel, and more.
-- **Tray-first workflow** with a compact provider grid, usage cards, refresh action, settings shortcut, and quit control.
-- **Provider settings** for source selection, credentials, cookie import, token accounts, API keys, regions, and tray-display preferences.
-- **Windows credential protection** for app-managed API keys, manual cookies, and token accounts, using user-scoped DPAPI where available.
-- **Browser cookie import** for Chrome Stable, Beta, Dev, Canary, Chrome for Testing, Chromium, Edge, Brave, and Firefox, kept opt-in per provider.
-- **Installed local CLI** for scripting usage, cost, config, diagnostics, and loopback integrations.
-- **Installer + portable builds** with WebView2 runtime bootstrap, VC++ runtime bootstrap, and SHA-256 checksum files.
+| 平台 | 首版状态 | 探测与接入方式 | 已知限制与说明 |
+| --- | --- | --- | --- |
+| **Antigravity** | 已接通 | 本地运行时探测 | 已验证本地额度与模型配额展示 |
+| **Codex** | 已接通 | 本地 CLI / 凭据探测 | 已验证会话、周期与额度窗口读取 |
+| **Claude Code** | 上游探测 + 兜底入口 | 复用上游探测链路（Cookies / OAuth / CLI） | 视本地登录方式而定，界面内置官方额度页快捷兜底入口 |
+| **豆包工作个人版** | 自动读取未通过 | 官方额度页直达入口 | 当前受接口与鉴权限制，自动读取未通过；面板明确标示状态并提供一键跳转官方额度页 |
 
-## Install
+> 说明：IseeUsage 仅在本地按需读取你明确启用的平台状态，不上传任何账号信息、Cookie、Token 或真实额度响应。
 
-Install with Windows Package Manager:
+## 便携数据目录与共存隔离机制
 
-```powershell
-winget install Finesssee.Win-CodexBar
-```
+为满足**零 C 盘污染**与**多版本安全共存**，IseeUsage 在运行时采用便携目录隔离策略：
 
-Or download the latest installer/portable build from [GitHub Releases](https://github.com/nesszer/Win-CodexBar/releases).
+- **本地数据目录**：配置、缓存与状态默认保存在可执行文件同级的 `.\data\` 目录下，卸载时直接删除程序目录即可，不留残留。
+- **WebView2 数据隔离**：通过环境变量 `WEBVIEW2_USER_DATA_FOLDER` 将 WebView2 用户数据目录定向到程序同级 `.\data\webview2\`，避免在 C 盘 `%LOCALAPPDATA%` 写入大量浏览器缓存。
+- **与 Win-CodexBar 共存**：使用独立的应用目录与数据路径，不覆盖原版 Win-CodexBar 的配置与运行实例，可同时保留使用。
 
-- Installer: `CodexBar-<version>-Setup.exe`
-- Portable: `CodexBar-<version>-portable.exe`
-- Checksums: each release includes `.sha256` files
+## 下载与校验
 
-Winget distribution is approved through [microsoft/winget-pkgs](https://github.com/microsoft/winget-pkgs/tree/master/manifests/f/Finesssee/Win-CodexBar). New versions can take a little time to appear because every Winget update is pinned to a specific release URL and installer hash.
+前往本仓库的 **GitHub Releases** 页面下载对应版本资产：
 
-## Code signing
+- 便携程序：`IseeUsage-<version>-windows-x64-portable.exe`
+- 校验文件：`IseeUsage-<version>-windows-x64-portable.exe.sha256`
 
-> **Code signing:** SignPath.io is wired into the GitHub Actions release path, but production signing remains fail-closed until the Release certificate 2026 is issued and the `release-signing` policy becomes valid. See [docs/CODE_SIGNING.md](docs/CODE_SIGNING.md) for the signing policy.
-> The v0.60.3 release is immutable and unsigned; verify its SHA-256 files. The first signed release will be the next normal version after SignPath onboarding.
-
-## First Run
-
-1. Launch **CodexBar** from the Start Menu or portable executable.
-2. Click the tray icon to open the usage panel.
-3. Open **Settings -> Providers**.
-4. Enable the providers you use.
-5. Add the matching credential type: OAuth/device login, API key, browser cookies, local CLI login, or token account.
-
-For Claude, browser cookies/sessionKey are preferred because they match Claude's settings-page usage. OAuth and CLI stay available as fallbacks. For CLI-based providers such as Codex and Gemini, sign in with the provider CLI first.
-
-## Latest Release
-
-**v0.33.2** fixes tray-panel dismissal so the popover closes on focus loss or Escape, without immediately reopening from the same tray click.
-
-See the full history in [CHANGELOG.md](CHANGELOG.md).
-
-## Supported Providers
-
-<details>
-<summary>Provider matrix</summary>
-
-| Provider | Auth | Tracks |
-|---|---|---|
-| Codex | OAuth / CLI | Session, Weekly, Credits |
-| Claude | Cookies / OAuth fallback / CLI fallback | Session (5h), Weekly |
-| Cursor | Cookies | Plan, Usage, Billing |
-| Factory | Cookies | Usage |
-| Gemini | gcloud OAuth | Quota |
-| Copilot | GitHub Device Flow / gh CLI / legacy token | Plan usage, Chat |
-| Antigravity | Local LSP | Usage, Per-model quotas |
-| z.ai | API Token | Quota |
-| MiniMax | API / Cookies | Usage, Billing Summary |
-| Kiro | Cookies / CLI | Monthly Credits, Overage |
-| Vertex AI | gcloud OAuth | Cost |
-| v0 | API Key | Billing quota, API rate limits, on-demand balance |
-| Vercel AI Gateway | API Key | Team credit balance, lifetime spend |
-| Augment | Cookies | Credits |
-| OpenCode | Local Config | Usage |
-| Kimi | Cookies | 5h Rate, Weekly |
-| Kimi K2 | API Key | Credits |
-| Amp | Cookies | Usage |
-| Warp | Local Config | Usage |
-| Ollama | Cookies / API Key | Usage, Cloud Models, Pace windows |
-| Azure OpenAI | API Key | Deployment |
-| T3 Chat | Cookies / cURL | Base, Overage |
-| TypeSafe | Browser cookies / manual Cookie header | Billing-cycle spend, balance, expiring credits |
-| OpenRouter | API Key | Credits |
-| JetBrains AI | Local Config | Usage |
-| Alibaba | Cookies | Usage |
-| Alibaba Token Plan | Cookies | Token Plan Credits, Reset date |
-| NanoGPT | API Key | Credits |
-| Infini | API Key | Session, Weekly, Quota |
-| Perplexity | Cookies | Credits, Plan |
-| Abacus AI | Cookies | Credits |
-| Mistral | Cookies | Billing, Usage |
-| OpenCode Go | Cookies | Usage, Zen Balance |
-| Kilo | API Key / CLI | Usage |
-| Codebuff | API Key / Local Config | Credits, Weekly |
-| DeepSeek | API Key | Balance, Usage summaries, Cost |
-| Windsurf | Local Cache | Daily, Weekly |
-| Manus | Cookies | Credits, Refresh Credits |
-| Xiaomi MiMo | Cookies | Balance, Token Plan |
-| Doubao | API Key | Request Limits |
-| Command Code | Cookies | Monthly Credits, Purchased Credits |
-| StepFun | Oasis Token | 5h, Weekly, Token refresh |
-| Venice | API Key / Web session | USD / DIEM Balance, Bundled credits (web session expires in about 60 s) |
-| OpenAI | Admin API / API Key | Usage, Requests, Project-scoped cost, Credit Balance |
-| Grok | Cookies / auth.json | Billing |
-| Helmcode (also NaN Builders) | Browser cookies / manual Cookie header | Per-model token quotas, reset windows, Helmcode prepaid balance |
-| Raycast | Cookies (Chrome auto or manual) | Monthly AI credits, plan, renewal |
-| Replicate | Cookies / token accounts | Monthly spend, credit balance |
-| Aixy | API Key / token accounts | Applicable budget balances, 7-day key usage |
-| ElevenLabs | API Key | Subscription Credits, Voice Slots |
-| Deepgram | API Key | Project Usage |
-| Groq | API Key | Enterprise Metrics |
-| LLM Proxy | API Key | Quota Stats |
-| llmman | Local daemon / optional API Key | Memory in use, loaded and stored models |
-| DevPass | API Key | Plan credits, Premium weekly, API-key spend |
-| xKiro | API Key | Daily free tokens |
-
-</details>
-
-## Supported Languages
-
-The UI and contributor reporting currently support:
-
-- English
-- 简体中文
-- 繁體中文（臺灣）
-- 日本語
-- 한국어
-- Español mexicano
-- Português (Brasil)
-- Türkçe
-
-## Build From Source
+在 Windows PowerShell 中校验 SHA-256：
 
 ```powershell
-# Prerequisites: Node.js + pnpm. Rust and MinGW are installed by the script when needed.
-git clone https://github.com/nesszer/Win-CodexBar.git
-cd Win-CodexBar
-.\scripts\dev.ps1
+Get-FileHash .\IseeUsage-<version>-windows-x64-portable.exe -Algorithm SHA256
+Get-Content .\IseeUsage-<version>-windows-x64-portable.exe.sha256
 ```
 
-Useful dev flags:
+比对输出的哈希值完全一致后即可直接双击运行。
+
+## 构建与发布
+
+### 方式一：GitHub Actions 零 C 盘云端构建（推荐）
+
+仓库已内置 [`.github/workflows/build-portable-release.yml`](.github/workflows/build-portable-release.yml)，在 `windows-latest` Runner 上完成全量测试、Rust Clippy 检查、Tauri Release 编译与便携包打包，完全不占用本地 C 盘空间：
+
+- **自动发布（Tag 触发）**：推送 `v*` 标签（例如 `v0.1.0`），自动构建、上传 Workflow Artifact 并通过 `gh release create` 发布 GitHub Release。
+- **手动触发（`workflow_dispatch`）**：在 GitHub Actions 页面手动运行 `Build Portable Release`，支持传入：
+  - `version`：自定义便携包版本号（留空时自动读取 `apps/desktop-tauri/src-tauri/tauri.conf.json` 中的 `version`）。
+  - `publish_release`：勾选 `true` 时同步创建或更新对应版本的 GitHub Release；保持 `false` 则仅生成可下载的 Workflow Artifact。
+
+### 方式二：Windows 本地构建与打包
+
+前置环境（与 CI 保持一致）：
+
+- Windows x64 + Visual Studio C++ Build Tools（MSVC）
+- Rust stable（`x86_64-pc-windows-msvc`）
+- Node.js `24.18.0` + `pnpm`（版本由 `apps/desktop-tauri/package.json` 的 `packageManager` 固定）
+
+为避免在 C 盘产生大型 Rust 构建产物，建议先将 `CARGO_TARGET_DIR` 指向非系统盘目录（例如 `D:\cargo-target\iseeusage`）：
 
 ```powershell
-.\scripts\dev.ps1 -Release      # optimized build
-.\scripts\dev.ps1 -SkipBuild    # relaunch the last build
+# 1. 可选：将 Cargo 构建输出重定向到非 C 盘目录
+$env:CARGO_TARGET_DIR = "D:\cargo-target\iseeusage"
+
+# 2. 前端依赖安装、测试与构建
+pnpm --dir apps/desktop-tauri install --frozen-lockfile
+pnpm --dir apps/desktop-tauri test
+pnpm --dir apps/desktop-tauri run build
+
+# 3. Rust 后端与 Tauri 壳测试及静态检查
+cargo test --manifest-path rust/Cargo.toml
+cargo test --manifest-path apps/desktop-tauri/src-tauri/Cargo.toml
+cargo clippy --manifest-path rust/Cargo.toml --all-targets -- -D warnings
+cargo clippy --manifest-path apps/desktop-tauri/src-tauri/Cargo.toml --all-targets -- -D warnings
+
+# 4. Tauri Release 构建（仅生成独立 exe，不打安装包）
+pnpm --dir apps/desktop-tauri run tauri:build
+
+# 5. 生成独立便携包与 SHA-256 校验文件（输出到 release/）
+.\scripts\package-portable.ps1 -Version "0.1.0" -OutputDir "release"
 ```
 
-CLI examples:
+打包完成后，可在 `release/` 目录获得：
 
-```bash
-codexbar-cli --help
-codexbar-cli diagnose --pretty
-codexbar-cli usage -p claude
-codexbar-cli usage -p all
-codexbar-cli cost -p codex
-```
+- `IseeUsage-<version>-windows-x64-portable.exe`
+- `IseeUsage-<version>-windows-x64-portable.exe.sha256`
 
-Installer builds include `codexbar.exe` as the tray app and `codexbar-cli.exe` as the console CLI. Start Menu shortcuts launch the desktop app; terminal commands use `codexbar-cli.exe`. `codexbar-desktop.exe` is still installed as a compatibility alias for older shortcuts and autostart entries.
+## 仓库安全与隐私约定
 
-## Release Builds
+- `.gitignore` 已显式忽略本机工具链与运行数据（`.toolchain/`、`data/`、`PROGRESS.md`、`release/`、`dist/`、`target/`、`node_modules/`）以及敏感文件（`*.log`、`*.sqlite*`、`*cookies*`、`*credentials*`、`*auth.json`、`*hub_*.json`）。
+- 请勿将任何真实账号、Cookie、Token、API Key 或额度响应原文提交到代码仓库或 Issue 中。
 
-For local Windows release builds, use the cached release builder:
+## 许可证与上游版权声明
 
-```powershell
-.\scripts\windows-release-build.ps1 -Ref v0.33.2 -SmokeInstall
-```
+本项目沿用上游的 **MIT License**，完整许可条款见根目录 [LICENSE](./LICENSE)。
 
-The script builds the real Tauri release binary plus the console CLI, verifies signed installer dependencies, packages with Inno Setup, writes installer/portable assets, writes SHA-256 sidecars, and can run a silent install/uninstall smoke test.
-
-More release automation notes live in [docs/release/ci-cd.md](docs/release/ci-cd.md).
-
-## Privacy
-
-- **On-device by default**: provider data is read from known local paths or provider APIs you configure.
-- **Opt-in cookies**: browser-cookie extraction only runs for providers you enable.
-- **Protected secrets**: API keys, manual cookies, and token accounts use the secure-file layer; Windows uses user-scoped DPAPI where available.
-- **Safe diagnostics**: diagnostics expose provider/source/status metadata only, never raw cookies, API keys, bearer tokens, or OAuth values.
-- **Verified updates**: installer downloads require a GitHub SHA-256 digest and are re-verified immediately before apply.
-
-## Docs
-
-| Topic | Link |
-|---|---|
-| Building from source | [docs/BUILDING.md](docs/BUILDING.md) |
-| WSL setup and auth tips | [docs/WSL.md](docs/WSL.md) |
-| Browser cookie details | [docs/COOKIES.md](docs/COOKIES.md) |
-
-## Local integrations
-
-- [AI Usage Limits](https://github.com/lenadweb/stream-deck-ai-limits) — Elgato Stream Deck integration that can consume the local `codexbar serve` dashboard/API to show provider, account, quota, or payload metrics.
-- [AI Monitor](https://github.com/tobymarks/esp32-ai-monitor) — ESP32 desk display (Cheap Yellow Display) with a Windows companion app (beta) that calls the installed CLI (`codexbar-cli usage -p <provider> --json`) and streams Claude, Codex, Copilot, Cursor, Gemini, or Antigravity limits to the display over USB serial.
-
-## Credits
-
-- Original macOS app: [steipete/CodexBar](https://github.com/steipete/CodexBar) by Peter Steinberger
-- Inspired by [ccusage](https://github.com/ryoppippi/ccusage) for cost tracking
-
-## License
-
-MIT, same as the original CodexBar.
+- 上游原始版权：`Copyright (c) 2025 Peter Steinberger`（[steipete/CodexBar](https://github.com/steipete/CodexBar)）
+- Windows 移植基线贡献：[nesszer/Win-CodexBar](https://github.com/nesszer/Win-CodexBar) 及其贡献者（基线 `v0.70.0` / `f0b45ed422513eaf3e58ef0e321e1b02424547be`）

@@ -46,8 +46,8 @@ pub fn app_support_directory() -> PathBuf {
     APP_SUPPORT_OVERRIDE
         .with(|cell| cell.borrow().clone())
         .unwrap_or_else(|| {
-            dirs::config_dir()
-                .map(|dir| dir.join("CodexBar").join("codex-accounts"))
+            crate::logging::config_root()
+                .map(|dir| dir.join("codex-accounts"))
                 .unwrap_or_else(|| PathBuf::from(".").join("codex-accounts"))
         })
 }

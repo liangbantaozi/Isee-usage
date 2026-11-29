@@ -910,14 +910,16 @@ impl CodexApi {
             .filter(|v| !v.is_empty());
 
         let rate_limit = entry.get("rate_limit").unwrap_or(entry);
-        let primary = rate_limit.get("primary_window");
-        let secondary = rate_limit.get("secondary_window");
+        let primary = rate_limit
+            .get("primary_window")
+            .filter(|window| !window.is_null() && !is_placeholder_window(window));
+        let secondary = rate_limit
+            .get("secondary_window")
+            .filter(|window| !window.is_null() && !is_placeholder_window(window));
         let window = primary.or(secondary)?;
-        if is_placeholder_window(window) {
-            return None;
-        }
 
         let parsed = self.parse_window(window);
+        let usage_known = parsed.usage_known();
         let feature = metered_feature.unwrap_or_default();
         let limit = limit_name.unwrap_or_default();
         let is_spark = feature.eq_ignore_ascii_case("codex_spark")
@@ -934,7 +936,7 @@ impl CodexApi {
             } else {
                 ("codex-spark", "Codex Spark 5-hour")
             };
-            return Some(NamedRateWindow::new(id, title, parsed));
+            return Some(NamedRateWindow::new(id, title, parsed).with_usage_known(usage_known));
         }
 
         let label = limit_name.or(metered_feature)?;
@@ -943,11 +945,10 @@ impl CodexApi {
             return None;
         }
 
-        Some(NamedRateWindow::new(
-            format!("codex-{slug}"),
-            titleize_limit_label(label),
-            parsed,
-        ))
+        Some(
+            NamedRateWindow::new(format!("codex-{slug}"), titleize_limit_label(label), parsed)
+                .with_usage_known(usage_known),
+        )
     }
 
     fn extract_credits(&self, json: &serde_json::Value) -> Option<CostSnapshot> {
@@ -2619,5 +2620,62 @@ mod tests {
         assert!(parse_timestamp("  2026-08-17T10:00:00Z  ").is_some());
         assert!(parse_timestamp("").is_none());
         assert!(parse_timestamp("not-a-date").is_none());
+    }
+
+    #[test]
+    fn additional_rate_limits_fall_back_past_null_primary_and_propagate_usage_known() {
+        let api = CodexApi::new();
+        let json = serde_json::json!({
+            "plan_type": "pro",
+            "rate_limit": {
+                "primary_window": {
+                    "used_percent": 0,
+                    "limit_window_seconds": 18000,
+                    "reset_at": 1_800_000_000
+                }
+            },
+            "additional_rate_limits": [
+                {
+                    "metered_feature": "codex_spark",
+                    "rate_limit": {
+                        "primary_window": null,
+                        "secondary_window": {
+                            "used_percent": 0,
+                            "limit_window_seconds": 604800,
+                            "reset_at": 1_800_500_000
+                        }
+                    }
+                },
+                {
+                    "limit_name": "Deep Research",
+                    "rate_limit": {
+                        "primary_window": {
+                            "limit_window_seconds": 18000,
+                            "reset_at": 1_800_100_000
+                        }
+                    }
+                }
+            ]
+        });
+
+        let (usage, _) = api.build_result_from_json(&json).expect("usage");
+        assert!(usage.primary.usage_known());
+        assert_eq!(usage.primary.used_percent, 0.0);
+
+        let spark = usage
+            .extra_rate_windows
+            .iter()
+            .find(|w| w.id == "codex-spark-weekly")
+            .expect("spark weekly fallback past null primary");
+        assert!(spark.usage_known);
+        assert_eq!(spark.window.used_percent, 0.0);
+
+        let deep = usage
+            .extra_rate_windows
+            .iter()
+            .find(|w| w.id == "codex-deep-research")
+            .expect("deep research extra window");
+        assert!(!deep.usage_known);
+        assert!(!deep.window.usage_known());
     }
 }
