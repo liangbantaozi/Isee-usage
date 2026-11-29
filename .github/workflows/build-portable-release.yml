@@ -28,10 +28,10 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
-  build-and-release:
-    name: Build Windows x64 Portable Release
+  verify:
+    name: Verify Tests and Clippy (Windows x64)
     runs-on: windows-latest
-    timeout-minutes: 45
+    timeout-minutes: 90
 
     steps:
       - name: Checkout repository
@@ -48,8 +48,10 @@ jobs:
           targets: x86_64-pc-windows-msvc
           components: rustfmt, clippy
 
-      - name: Cache Cargo artifacts
+      - name: Cache Cargo artifacts (verify)
         uses: Swatinem/rust-cache@v2
+        with:
+          key: verify
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v4
@@ -93,6 +95,51 @@ jobs:
         run: |
           cargo clippy --manifest-path rust/Cargo.toml --all-targets -- -D warnings
           cargo clippy --manifest-path apps/desktop-tauri/src-tauri/Cargo.toml --all-targets -- -D warnings
+
+  build-portable:
+    name: Build Windows x64 Portable Binary
+    runs-on: windows-latest
+    timeout-minutes: 90
+    outputs:
+      version: ${{ steps.package.outputs.version }}
+      tag: ${{ steps.package.outputs.tag }}
+      artifact_name: ${{ steps.package.outputs.artifact_name }}
+      upload_name: IseeUsage-${{ steps.package.outputs.version }}-windows-x64-portable
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Remove unused preinstalled Rust targets
+        shell: pwsh
+        run: rustup target remove x86_64-pc-windows-gnu i686-pc-windows-msvc
+        continue-on-error: true
+
+      - name: Setup Rust stable (MSVC)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - name: Cache Cargo artifacts (release)
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: release
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          package_json_file: apps/desktop-tauri/package.json
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24.18.0
+          cache: pnpm
+          cache-dependency-path: apps/desktop-tauri/pnpm-lock.yaml
+
+      - name: Install frontend dependencies
+        shell: pwsh
+        run: pnpm --dir apps/desktop-tauri install --frozen-lockfile
 
       - name: Build Tauri Release binary
         shell: pwsh
@@ -154,8 +201,21 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+  publish-release:
+    name: Publish GitHub Release
+    needs: [verify, build-portable]
+    if: startsWith(github.ref, 'refs/tags/v') || inputs.publish_release == true
+    runs-on: windows-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Download portable artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ needs.build-portable.outputs.upload_name }}
+          path: release
+
       - name: Publish GitHub Release
-        if: startsWith(github.ref, 'refs/tags/v') || inputs.publish_release == true
         shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -163,10 +223,11 @@ jobs:
           $ErrorActionPreference = 'Stop'
 
           $repo = '${{ github.repository }}'
-          $tag = '${{ steps.package.outputs.tag }}'
-          $version = '${{ steps.package.outputs.version }}'
-          $exePath = '${{ steps.package.outputs.exe_path }}'
-          $shaPath = '${{ steps.package.outputs.sha_path }}'
+          $tag = '${{ needs.build-portable.outputs.tag }}'
+          $version = '${{ needs.build-portable.outputs.version }}'
+          $artifactName = '${{ needs.build-portable.outputs.artifact_name }}'
+          $exePath = "release/$artifactName"
+          $shaPath = "release/$artifactName.sha256"
           $shaContent = (Get-Content -LiteralPath $shaPath -Raw -Encoding UTF8).Trim()
           $bt = '`'
           $fence = '```'
@@ -180,8 +241,8 @@ jobs:
 
           | 平台 | 当前状态 | 说明 |
           | --- | --- | --- |
-          | **Antigravity** | 已接通 | 支持本地探测与实时额度展示 |
-          | **Codex** | 已接通 | 支持本地 CLI / 凭据探测与额度展示 |
+          | **Antigravity** | 已接通 | 支持本地 Hub 元数据探测与实时额度展示 |
+          | **Codex** | 已接通 | 支持本地凭据/客户端探测与多额度池展示 |
           | **Claude Code** | 已接入（上游链路 + 兜底入口） | 复用上游探测链路，并提供官方额度页快捷兜底入口 |
           | **豆包工作个人版** | 自动读取未通过（提供官方入口） | 自动读取暂未通过，界面明确标示并提供官方额度页直达入口 |
 
