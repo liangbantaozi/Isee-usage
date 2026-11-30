@@ -517,7 +517,7 @@ fn test_settings_provider_enabled() {
     let settings = Settings::default();
     assert!(settings.is_provider_enabled(ProviderId::Claude));
     assert!(settings.is_provider_enabled(ProviderId::Codex));
-    assert!(!settings.is_provider_enabled(ProviderId::Gemini));
+    assert!(settings.is_provider_enabled(ProviderId::Gemini));
     assert!(!settings.is_provider_enabled(ProviderId::Wayfinder));
     assert_eq!(
         settings.gateway_url(ProviderId::Wayfinder),

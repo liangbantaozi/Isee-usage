@@ -1,6 +1,11 @@
 import type { ProviderUsageSnapshot, RateWindowSnapshot } from "../types/bridge";
 
-export type IseeUsageProviderId = "antigravity" | "codex" | "claude" | "doubao";
+export type IseeUsageProviderId =
+  | "antigravity"
+  | "gemini"
+  | "codex"
+  | "claude"
+  | "doubao";
 
 export interface IseeUsageProviderMeta {
   id: IseeUsageProviderId;
@@ -9,13 +14,19 @@ export interface IseeUsageProviderMeta {
   officialUrl: string;
 }
 
-/** First-release 4-provider whitelist in fixed display order. */
+/** IseeUsage provider whitelist in fixed display order. */
 export const ISEEUSAGE_PROVIDERS: readonly IseeUsageProviderMeta[] = [
   {
     id: "antigravity",
     displayName: "Antigravity",
     defaultWindowLabel: "5 小时主力配额",
     officialUrl: "https://antigravity.ai/account/usage",
+  },
+  {
+    id: "gemini",
+    displayName: "Gemini",
+    defaultWindowLabel: "5 小时会话窗口",
+    officialUrl: "https://gemini.google.com/usage",
   },
   {
     id: "codex",

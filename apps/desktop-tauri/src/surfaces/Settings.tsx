@@ -23,7 +23,7 @@ export default function Settings({
 }) {
   const { settings, saving, error, update } = useSettings(state.settings);
   const [dataDir, setDataDir] = useState<string>(".\\data\\");
-  const [appVersion, setAppVersion] = useState<string>("0.1.0");
+  const [appVersion, setAppVersion] = useState<string>("0.2.0");
 
   useEffect(() => {
     let active = true;
@@ -81,7 +81,7 @@ export default function Settings({
             <div>
               <div className="coldy-setting-row__title">后台刷新频率</div>
               <div className="coldy-setting-row__desc">
-                固定监控 Antigravity、Codex、Claude Code、豆包工作 4 个平台
+                固定监控 Antigravity、Gemini、Codex、Claude Code、豆包工作 5 个平台
               </div>
             </div>
             <select
@@ -147,7 +147,7 @@ export default function Settings({
             <div>
               <div className="coldy-setting-row__title">便携数据目录</div>
               <div className="coldy-setting-row__desc">
-                只读展示；配置、日志与 WebView2 缓存均存放于此，与 CodexBar 完全隔离
+                只读展示；配置、日志与 WebView2 缓存均存放于此，不写入 C 盘
               </div>
             </div>
             <span

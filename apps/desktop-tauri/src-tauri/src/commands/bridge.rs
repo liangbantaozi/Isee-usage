@@ -11,9 +11,10 @@ pub(crate) use status::{compact_tray_status_label, friendly_provider_error};
 use super::*;
 use codexbar::core::BlockedWindows;
 
-/// First-release IseeUsage provider whitelist in fixed display order.
-pub(crate) const ALLOWED_PROVIDERS: [ProviderId; 4] = [
+/// IseeUsage provider whitelist in fixed display order.
+pub(crate) const ALLOWED_PROVIDERS: [ProviderId; 5] = [
     ProviderId::Antigravity,
+    ProviderId::Gemini,
     ProviderId::Codex,
     ProviderId::Claude,
     ProviderId::Doubao,
@@ -23,10 +24,11 @@ pub(crate) fn is_allowed_provider(id: ProviderId) -> bool {
     ALLOWED_PROVIDERS.contains(&id)
 }
 
-/// Unified Chinese/brand display names for the 4 first-release providers.
+/// Unified Chinese/brand display names for the IseeUsage providers.
 pub(crate) fn iseeusage_display_name(id: ProviderId) -> &'static str {
     match id {
         ProviderId::Antigravity => "Antigravity",
+        ProviderId::Gemini => "Gemini",
         ProviderId::Codex => "Codex",
         ProviderId::Claude => "Claude Code",
         ProviderId::Doubao => "豆包工作",
@@ -41,10 +43,19 @@ pub(crate) fn allowed_provider_order() -> Vec<String> {
         .collect()
 }
 
-/// Resolve enabled providers constrained to the fixed 4-provider whitelist.
-/// If none of the whitelisted providers are currently enabled in persisted
-/// settings (e.g. fresh install or migrated config), default to all 4.
+/// Resolve enabled providers constrained to the fixed provider whitelist.
+/// Automatically upgrades persisted v0.1.0 4-provider configs so `Gemini` is
+/// active immediately without requiring users to wipe their `.\data\` folder.
 pub(crate) fn filter_allowed_enabled_providers(settings: &Settings) -> Vec<ProviderId> {
+    const LEGACY_V010_ALL: [&str; 4] = ["antigravity", "codex", "claude", "doubao"];
+    let is_legacy_v010_default = !settings.enabled_providers.contains("gemini")
+        && LEGACY_V010_ALL
+            .iter()
+            .all(|name| settings.enabled_providers.contains(*name));
+    if is_legacy_v010_default {
+        return ALLOWED_PROVIDERS.to_vec();
+    }
+
     let selected: Vec<ProviderId> = ALLOWED_PROVIDERS
         .iter()
         .copied()

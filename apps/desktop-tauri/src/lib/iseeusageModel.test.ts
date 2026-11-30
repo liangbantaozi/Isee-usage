@@ -54,10 +54,11 @@ function makeSnapshot(
 }
 
 describe("iseeusageModel", () => {
-  it("keeps fixed 4-provider order: Antigravity, Codex, Claude Code, 豆包工作", () => {
+  it("keeps fixed 5-provider order: Antigravity, Gemini, Codex, Claude Code, 豆包工作", () => {
     const rows = buildProviderRows([], new Map());
     expect(rows.map((r) => [r.id, r.displayName])).toEqual([
       ["antigravity", "Antigravity"],
+      ["gemini", "Gemini"],
       ["codex", "Codex"],
       ["claude", "Claude Code"],
       ["doubao", "豆包工作"],
@@ -65,7 +66,7 @@ describe("iseeusageModel", () => {
   });
 
   it("distinguishes real 0% exhausted from missing fields", () => {
-    const codexMeta = ISEEUSAGE_PROVIDERS[1];
+    const codexMeta = ISEEUSAGE_PROVIDERS[2];
 
     const exhausted = buildProviderRowViewModel(
       codexMeta,
@@ -94,7 +95,21 @@ describe("iseeusageModel", () => {
   });
 
   it("classifies unauthenticated, client offline, noWindow, cached stale, and Doubao auto-read failure", () => {
-    const [agyMeta, codexMeta, claudeMeta, doubaoMeta] = ISEEUSAGE_PROVIDERS;
+    const [agyMeta, geminiMeta, codexMeta, claudeMeta, doubaoMeta] = ISEEUSAGE_PROVIDERS;
+
+    const geminiNormal = buildProviderRowViewModel(
+      geminiMeta,
+      makeSnapshot("gemini", {
+        primary: makeWindow({ usedPercent: 0, remainingPercent: 100 }),
+        secondary: makeWindow({ usedPercent: 5, remainingPercent: 95, windowMinutes: 10080 }),
+        secondaryLabel: "7 天总配额",
+        sourceLabel: "Gemini 桌面客户端",
+      }),
+      undefined,
+    );
+    expect(geminiNormal.status).toBe("normal");
+    expect(geminiNormal.remainingPct).toBe(100);
+    expect(geminiNormal.subwindows).toHaveLength(2);
 
     const offline = buildProviderRowViewModel(
       agyMeta,

@@ -580,6 +580,7 @@ impl Default for Settings {
         // Default enabled providers
         for provider in [
             ProviderId::Antigravity,
+            ProviderId::Gemini,
             ProviderId::Codex,
             ProviderId::Claude,
             ProviderId::Doubao,

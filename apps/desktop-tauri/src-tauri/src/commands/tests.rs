@@ -204,6 +204,7 @@ fn provider_catalog_preserves_partial_config_order() {
             .collect::<Vec<_>>(),
         vec![
             ("antigravity", "Antigravity"),
+            ("gemini", "Gemini"),
             ("codex", "Codex"),
             ("claude", "Claude Code"),
             ("doubao", "豆包工作"),
@@ -235,7 +236,7 @@ fn settings_snapshot_preserves_partial_config_order_for_enabled_providers() {
             .iter()
             .map(|value| value.as_str().unwrap())
             .collect::<Vec<_>>(),
-        vec!["antigravity", "codex", "claude", "doubao"],
+        vec!["antigravity", "gemini", "codex", "claude", "doubao"],
     );
     assert_eq!(
         snapshot["enabledProviders"]
@@ -244,7 +245,7 @@ fn settings_snapshot_preserves_partial_config_order_for_enabled_providers() {
             .iter()
             .map(|value| value.as_str().unwrap())
             .collect::<Vec<_>>(),
-        vec!["codex", "claude"],
+        vec!["gemini", "codex", "claude"],
     );
     assert_eq!(snapshot["trayPanelAlwaysOnTop"], false);
 }
@@ -2464,6 +2465,7 @@ fn bootstrap_payload_exposes_every_provider_variant() {
     // supported providers while leaving upstream provider modules intact.
     let active = [
         ProviderId::Antigravity,
+        ProviderId::Gemini,
         ProviderId::Codex,
         ProviderId::Claude,
         ProviderId::Doubao,
@@ -2515,6 +2517,7 @@ fn bootstrap_catalog_depends_only_on_supplied_settings() {
         ids(&first),
         vec![
             ProviderId::Antigravity.cli_name().to_string(),
+            ProviderId::Gemini.cli_name().to_string(),
             ProviderId::Codex.cli_name().to_string(),
             ProviderId::Claude.cli_name().to_string(),
             ProviderId::Doubao.cli_name().to_string(),

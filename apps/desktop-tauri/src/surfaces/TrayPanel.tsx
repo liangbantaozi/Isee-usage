@@ -96,7 +96,7 @@ export default function TrayPanel({ state }: { state: BootstrapState }) {
   const [selectedIndex, setSelectedIndex] = useState<number>(0);
   const [settingsOpen, setSettingsOpen] = useState<boolean>(false);
   const [dataDir, setDataDir] = useState<string>(".\\data\\");
-  const [appVersion, setAppVersion] = useState<string>("0.1.0");
+  const [appVersion, setAppVersion] = useState<string>("0.2.0");
   const [lastUpdatedLabel, setLastUpdatedLabel] = useState<string>("等待刷新");
 
   const lastGoodMapRef = useRef<Map<string, ProviderUsageSnapshot>>(new Map());
@@ -224,7 +224,7 @@ export default function TrayPanel({ state }: { state: BootstrapState }) {
       : "coldy-status-dot";
 
   const headerStatusText = isRefreshing
-    ? "正在刷新 4 个平台…"
+    ? `正在刷新 ${rows.length} 个平台…`
     : issueCount > 0
       ? `${lastUpdatedLabel} · ${issueCount} 项需关注`
       : lastUpdatedLabel;
@@ -365,7 +365,7 @@ export default function TrayPanel({ state }: { state: BootstrapState }) {
             <div className="coldy-setting-row">
               <div>
                 <div className="coldy-setting-row__title">后台刷新频率</div>
-                <div className="coldy-setting-row__desc">仅刷新首版 4 个平台</div>
+                <div className="coldy-setting-row__desc">仅刷新面板中的 {rows.length} 个平台</div>
               </div>
               <select
                 className="coldy-setting-select"
@@ -401,7 +401,7 @@ export default function TrayPanel({ state }: { state: BootstrapState }) {
             <div className="coldy-setting-row">
               <div>
                 <div className="coldy-setting-row__title">开机自启动</div>
-                <div className="coldy-setting-row__desc">独立启动项，与 CodexBar 隔离</div>
+                <div className="coldy-setting-row__desc">登录 Windows 后自动在系统托盘常驻</div>
               </div>
               <button
                 type="button"
@@ -416,7 +416,7 @@ export default function TrayPanel({ state }: { state: BootstrapState }) {
             <div className="coldy-setting-row">
               <div>
                 <div className="coldy-setting-row__title">便携数据目录</div>
-                <div className="coldy-setting-row__desc">只读展示，与 CodexBar 完全隔离</div>
+                <div className="coldy-setting-row__desc">只读展示，运行缓存保存在程序同级目录</div>
               </div>
               <span className="coldy-path-code" title={dataDir}>
                 {dataDir}
@@ -605,7 +605,7 @@ export default function TrayPanel({ state }: { state: BootstrapState }) {
             <kbd className="coldy-kbd">Esc</kbd> 收起
           </span>
         </div>
-        <span>v{appVersion} · 4 平台</span>
+        <span>v{appVersion} · {rows.length} 平台</span>
       </footer>
     </section>
   );

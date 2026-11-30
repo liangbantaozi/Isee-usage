@@ -78,7 +78,7 @@ function makeSnapshot(
 
 function makeSettings(overrides: Partial<SettingsSnapshot> = {}): SettingsSnapshot {
   return {
-    enabledProviders: ["antigravity", "codex", "claude", "doubao"],
+    enabledProviders: ["antigravity", "gemini", "codex", "claude", "doubao"],
     refreshIntervalSecs: 300,
     adaptiveRefresh: false,
     refreshAllProvidersOnMenuOpen: false,
@@ -155,6 +155,7 @@ function makeBootstrap(overrides: Partial<SettingsSnapshot> = {}): BootstrapStat
     contractVersion: "v1",
     providers: [
       { id: "antigravity", displayName: "Antigravity", cookieDomain: null },
+      { id: "gemini", displayName: "Gemini", cookieDomain: "aistudio.google.com" },
       { id: "codex", displayName: "Codex", cookieDomain: null },
       { id: "claude", displayName: "Claude Code", cookieDomain: null },
       { id: "doubao", displayName: "豆包工作", cookieDomain: null },
@@ -203,10 +204,14 @@ describe("IseeUsage TrayPanel (Coldy UI)", () => {
     });
   });
 
-  it("renders real 0% exhausted vs missing '—' and distinguishes all 4 providers", async () => {
+  it("renders real 0% exhausted vs missing '—' and distinguishes all 5 providers", async () => {
     tauriMocks.getCachedProviders.mockResolvedValue([
       makeSnapshot("antigravity", {
         primary: rateWindow({ usedPercent: 100, remainingPercent: 0, isExhausted: true }),
+      }),
+      makeSnapshot("gemini", {
+        primary: rateWindow({ usedPercent: 5, remainingPercent: 95 }),
+        sourceLabel: "Gemini 桌面客户端",
       }),
       makeSnapshot("codex", {
         error: "Session expired",
@@ -230,6 +235,7 @@ describe("IseeUsage TrayPanel (Coldy UI)", () => {
 
     // Real 0% shows "0%" + "已耗尽", never "—"
     expect(screen.getByTestId("provider-row-antigravity")).toHaveTextContent("已耗尽");
+    expect(screen.getByTestId("remaining-gemini")).toHaveTextContent("95%");
 
     // Login expired / client offline / Doubao auto-read failure show "—", never 0%
     expect(screen.getByTestId("remaining-codex")).toHaveTextContent("—");
@@ -344,7 +350,8 @@ describe("IseeUsage TrayPanel (Coldy UI)", () => {
       expect(screen.getByTestId("remaining-codex")).toHaveTextContent("64%");
     });
 
-    // ArrowDown moves selection from index 0 (antigravity) to index 1 (codex)
+    // ArrowDown twice moves selection from index 0 (antigravity) -> index 1 (gemini) -> index 2 (codex)
+    fireEvent.keyDown(window, { key: "ArrowDown" });
     fireEvent.keyDown(window, { key: "ArrowDown" });
     fireEvent.keyDown(window, { key: "Enter" });
 
