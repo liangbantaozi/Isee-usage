@@ -48,7 +48,7 @@ export const ISEEUSAGE_PROVIDERS: readonly IseeUsageProviderMeta[] = [
     id: "doubao",
     displayName: "豆包工作",
     defaultWindowLabel: "每日工作配额",
-    officialUrl: "https://www.doubao.com/",
+    officialUrl: "https://www.doubao.com/work",
   },
 ] as const;
 
@@ -495,8 +495,8 @@ function buildBaseProviderRowViewModel(
       },
       doubaoAutoFailed: {
         badge: "自动读取未通过",
-        resetText: "缺字段 — · 可打开官方额度页",
-        noticeText: `豆包工作自动读取未通过（${snapshot.error}），已以「—」展示而不误记为 0%。请打开官方额度页查看或重新登录后刷新。`,
+        resetText: "个人版额度请在客户端查看",
+        noticeText: `豆包工作自动读取未通过（${snapshot.error}），剩余额度显示为「—」。个人版请在豆包工作客户端的「设置 → 订阅与额度管理」查看。`,
       },
     };
     const info = errorMeta[errStatus];
@@ -539,13 +539,13 @@ function buildBaseProviderRowViewModel(
         badge: "自动读取未通过",
         remainingPct: null,
         primaryWindowLabel: meta.defaultWindowLabel,
-        resetText: "缺字段 — · 可打开官方额度页",
+        resetText: "个人版额度请在客户端查看",
         sourceText: snapshot.sourceLabel.trim() || "—",
         updatedAtText: formatUpdatedAt(snapshot.updatedAt),
         officialUrl: meta.officialUrl,
         notice: {
           kind: "neutral",
-          text: "豆包工作接口未返回可用剩余额度字段，已显示为「—」。请打开官方额度页查看。",
+          text: "未收到可用的剩余额度，已显示为「—」。个人版请在豆包工作客户端的「设置 → 订阅与额度管理」查看。",
         },
         subwindows: extractSubwindows(snapshot, meta, nowMs, false),
       };

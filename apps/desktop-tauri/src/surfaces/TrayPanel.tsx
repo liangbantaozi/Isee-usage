@@ -674,7 +674,7 @@ export default function TrayPanel({ state }: { state: BootstrapState }) {
                         >
                           <path d="M9.5 2.5h4v4M13.3 2.7L7.6 8.4M12.5 9.2v3.1a1.2 1.2 0 0 1-1.2 1.2H3.7a1.2 1.2 0 0 1-1.2-1.2V4.7a1.2 1.2 0 0 1 1.2-1.2h3.1" />
                         </svg>
-                        打开官方额度页
+                        {row.id === "doubao" ? "打开豆包工作官网" : "打开官方额度页"}
                       </button>
                       <button
                         type="button"

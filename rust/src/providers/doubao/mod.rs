@@ -19,9 +19,9 @@ use crate::core::{
     sha256_hex,
 };
 
-pub const DOUBAO_CAMPAIGN_URL: &str = "https://www.doubao.com/member/campaign";
+pub const DOUBAO_WORK_URL: &str = "https://www.doubao.com/work";
 pub const DOUBAO_PERSONAL_UNAVAILABLE_MESSAGE: &str =
-    "自动读取未通过：豆包工作个人版暂未开放本地只读接口，请点击打开官方额度页查看";
+    "豆包工作个人版暂无已验证的自动额度读取来源";
 
 const DOUBAO_CODING_PLAN_URL: &str =
     "https://open.volcengineapi.com/?Action=GetCodingPlanUsage&Version=2024-01-01";
@@ -43,7 +43,7 @@ impl DoubaoProvider {
                 supports_credits: false,
                 default_enabled: true,
                 is_primary: false,
-                dashboard_url: Some(DOUBAO_CAMPAIGN_URL),
+                dashboard_url: Some(DOUBAO_WORK_URL),
                 status_page_url: None,
                 tertiary_label_key: None,
             },
@@ -1100,9 +1100,12 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn doubao_personal_default_degrades_honestly_with_campaign_url() {
+    async fn doubao_personal_default_degrades_with_official_work_url() {
         let provider = DoubaoProvider::new();
-        assert_eq!(provider.metadata().dashboard_url, Some(DOUBAO_CAMPAIGN_URL));
+        assert_eq!(
+            provider.metadata().dashboard_url,
+            Some("https://www.doubao.com/work")
+        );
         assert!(provider.metadata().default_enabled);
 
         let err = provider

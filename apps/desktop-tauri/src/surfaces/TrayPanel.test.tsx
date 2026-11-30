@@ -271,7 +271,7 @@ describe("IseeUsage TrayPanel (Coldy UI)", () => {
     expect(screen.getByTestId("provider-row-doubao")).toHaveTextContent("自动读取未通过");
   });
 
-  it("expands multiple quota windows in place and opens Doubao official usage page", async () => {
+  it("expands quota windows and opens the Doubao Work website", async () => {
     tauriMocks.getCachedProviders.mockResolvedValue([
       makeSnapshot("claude", {
         primary: rateWindow({
@@ -311,7 +311,7 @@ describe("IseeUsage TrayPanel (Coldy UI)", () => {
     expect(claudeDetail).toHaveTextContent("剩余 58%");
     expect(claudeDetail).toHaveTextContent("周四 10:00 重置");
 
-    // Click Doubao row to expand and open official page
+    // Click the Doubao row to expand and open the product website
     const doubaoTrigger = screen
       .getByTestId("provider-row-doubao")
       .querySelector("button")!;
@@ -319,12 +319,20 @@ describe("IseeUsage TrayPanel (Coldy UI)", () => {
 
     const doubaoDetail = screen.getByTestId("provider-detail-doubao");
     expect(doubaoDetail).toHaveTextContent("豆包工作自动读取未通过");
+    expect(doubaoDetail).toHaveTextContent("设置 → 订阅与额度管理");
 
-    const openBtn = screen.getByRole("button", { name: "打开官方额度页" });
+    const openBtn = screen.getByRole("button", { name: "打开豆包工作官网" });
     fireEvent.click(openBtn);
 
     await waitFor(() => {
       expect(tauriMocks.openProviderDashboard).toHaveBeenCalledWith("doubao");
+    });
+
+    tauriMocks.openProviderDashboard.mockRejectedValueOnce(new Error("Dashboard unavailable"));
+    fireEvent.click(openBtn);
+
+    await waitFor(() => {
+      expect(tauriMocks.openExternalUrl).toHaveBeenCalledWith("https://www.doubao.com/work");
     });
   });
 
