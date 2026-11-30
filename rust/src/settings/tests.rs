@@ -5,10 +5,11 @@ fn test_settings_default() {
     let settings = Settings::default();
     assert_eq!(settings.preferred_currency_code, "AUTO");
     assert!(settings.enabled_providers.contains("antigravity"));
+    assert!(settings.enabled_providers.contains("gemini"));
     assert!(settings.enabled_providers.contains("codex"));
     assert!(settings.enabled_providers.contains("claude"));
     assert!(settings.enabled_providers.contains("doubao"));
-    assert_eq!(settings.enabled_providers.len(), 4);
+    assert_eq!(settings.enabled_providers.len(), 5);
     assert!(!settings.powertoys_status_pipe_enabled);
     assert_eq!(settings.refresh_interval_secs, 300);
     assert!(settings.show_notifications);
@@ -614,7 +615,10 @@ fn test_settings_get_all_providers_status() {
     assert!(claude_status.enabled);
 
     let gemini_status = status.iter().find(|s| s.id == "gemini").unwrap();
-    assert!(!gemini_status.enabled);
+    assert!(gemini_status.enabled);
+
+    let wayfinder_status = status.iter().find(|s| s.id == "wayfinder").unwrap();
+    assert!(!wayfinder_status.enabled);
 }
 
 #[test]
