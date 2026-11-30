@@ -192,7 +192,7 @@ fn collect_cookie_candidates(ctx: &FetchContext) -> Vec<(CandidateSource, String
     let mut candidates = Vec::new();
 
     if let Some(explicit) = ctx
-        .cookie_header
+        .manual_cookie_header
         .as_deref()
         .map(str::trim)
         .filter(|s| !s.is_empty())
@@ -213,7 +213,7 @@ fn collect_cookie_candidates(ctx: &FetchContext) -> Vec<(CandidateSource, String
         candidates.push((CandidateSource::DesktopApp, desktop_cookie));
     }
 
-    if !ctx.fails_closed_without_cookie
+    if !ctx.manual_cookie_missing
         && let Ok(browser_cookie) = crate::browser::cookies::get_cookie_header("gemini.google.com")
         && !browser_cookie.trim().is_empty()
     {
