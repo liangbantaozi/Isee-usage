@@ -154,6 +154,12 @@ pub fn remove_token_account(
     let mut data = store.load_provider(id).map_err(|e| e.to_string())?;
     data.remove_account(uuid);
     store.save_provider(id, &data).map_err(|e| e.to_string())?;
+    if data.accounts.is_empty()
+        && let Some(state) = tauri::Manager::try_state::<std::sync::Mutex<crate::state::AppState>>(&app)
+        && let Ok(mut guard) = state.lock()
+    {
+        guard.account_lanes_cache.remove(id.cli_name());
+    }
     crate::auto_resume::clear(&app, id);
     let active = data.clamped_active_index();
     Ok(build_provider_token_accounts(

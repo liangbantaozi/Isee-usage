@@ -862,7 +862,137 @@ fn spawn_provider_refreshes(
         }));
     }
 
+    // Multi-account lanes for token-account providers (Gemini, Claude, Doubao, etc.):
+    // refresh every configured labeled account concurrently so the tray card can
+    // display all accounts under the same provider in its expandable section.
+    if refresh_account_lanes {
+        for &id in provider_ids {
+            if id == ProviderId::Codex {
+                continue;
+            }
+            let Some(account_data) = inputs.token_accounts.get(&id) else {
+                if let Ok(mut guard) = app.state::<Mutex<AppState>>().lock() {
+                    guard.account_lanes_cache.remove(id.cli_name());
+                }
+                continue;
+            };
+            if account_data.accounts.is_empty() {
+                if let Ok(mut guard) = app.state::<Mutex<AppState>>().lock() {
+                    guard.account_lanes_cache.remove(id.cli_name());
+                }
+                continue;
+            }
+
+            let app_handle = app.clone();
+            let fetch_permits = Arc::clone(&fetch_permits);
+            let settings = inputs.settings.clone();
+            let manual_cookies = inputs.manual_cookies.clone();
+            let api_keys = inputs.api_keys.clone();
+            let account_data = account_data.clone();
+            handles.push(tokio::spawn(async move {
+                refresh_token_account_lanes(
+                    app_handle,
+                    id,
+                    settings,
+                    manual_cookies,
+                    api_keys,
+                    account_data,
+                    fetch_permits,
+                    generation,
+                )
+                .await;
+            }));
+        }
+    }
+
     handles
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn refresh_token_account_lanes(
+    app: tauri::AppHandle,
+    id: ProviderId,
+    settings: Settings,
+    manual_cookies: ManualCookies,
+    api_keys: ApiKeys,
+    account_data: ProviderAccountData,
+    fetch_permits: Arc<tokio::sync::Semaphore>,
+    generation: u64,
+) {
+    let active_index = account_data.clamped_active_index();
+    let mut join_set = tokio::task::JoinSet::new();
+
+    for (idx, account) in account_data.accounts.into_iter().enumerate() {
+        let permits = Arc::clone(&fetch_permits);
+        let settings = settings.clone();
+        let manual_cookies = manual_cookies.clone();
+        let api_keys = api_keys.clone();
+        let is_active = idx == active_index;
+
+        join_set.spawn(async move {
+            let Ok(_permit) = permits.acquire_owned().await else {
+                return None;
+            };
+            let account_id = account.id;
+            let label = account.label.clone();
+            let mut single_map = HashMap::new();
+            single_map.insert(
+                id,
+                ProviderAccountData {
+                    version: 1,
+                    accounts: vec![account],
+                    active_index: 0,
+                },
+            );
+            let mut ctx =
+                build_fetch_context(id, &settings, &manual_cookies, &api_keys, &single_map);
+            ctx.token_account_isolated = true;
+            let (snapshot, _, _) = fetch_provider_snapshot(id, ctx, Some(account_id)).await;
+            Some((
+                idx,
+                AccountLaneSnapshot::from_provider_snapshot(
+                    account_id.to_string(),
+                    label,
+                    is_active,
+                    &snapshot,
+                ),
+            ))
+        });
+    }
+
+    let mut indexed_lanes: Vec<(usize, AccountLaneSnapshot)> = Vec::new();
+    while let Some(res) = join_set.join_next().await {
+        if let Ok(Some(item)) = res {
+            indexed_lanes.push(item);
+        }
+    }
+    indexed_lanes.sort_by_key(|(idx, _)| *idx);
+    let lanes: Vec<AccountLaneSnapshot> = indexed_lanes.into_iter().map(|(_, lane)| lane).collect();
+
+    let state = app.state::<Mutex<AppState>>();
+    let updated_snapshot = if let Ok(mut guard) = state.lock() {
+        if !is_current_provider_refresh_generation(&guard, generation) {
+            return;
+        }
+        if lanes.is_empty() {
+            guard.account_lanes_cache.remove(id.cli_name());
+        } else {
+            guard
+                .account_lanes_cache
+                .insert(id.cli_name().to_string(), lanes);
+        }
+        guard
+            .provider_cache
+            .iter()
+            .find(|snap| snap.provider_id == id.cli_name())
+            .cloned()
+    } else {
+        None
+    };
+
+    if let Some(snapshot) = updated_snapshot {
+        events::emit_provider_updated(&app, &snapshot);
+    }
 }
 
 async fn refresh_provider(
@@ -1590,9 +1720,9 @@ pub async fn refresh_providers_if_stale(app: tauri::AppHandle) -> Result<(), Str
 pub fn get_cached_providers(
     state: tauri::State<'_, Mutex<AppState>>,
 ) -> Vec<ProviderUsagePresentationSnapshot> {
-    let snapshots = state
+    let (snapshots, lanes_by_provider) = state
         .lock()
-        .map(|guard| guard.provider_cache.clone())
+        .map(|guard| (guard.provider_cache.clone(), guard.account_lanes_cache.clone()))
         .unwrap_or_default();
     let settings = Settings::load();
 
@@ -1611,7 +1741,19 @@ pub fn get_cached_providers(
 
     ordered
         .into_iter()
-        .map(|snapshot| ProviderUsagePresentationSnapshot::new(snapshot, &settings))
+        .map(|snapshot| {
+            let lanes = lanes_by_provider
+                .get(&snapshot.provider_id)
+                .cloned()
+                .unwrap_or_else(|| {
+                    if snapshot.provider_id == "codex" {
+                        super::codex_accounts::build_codex_account_lanes()
+                    } else {
+                        Vec::new()
+                    }
+                });
+            ProviderUsagePresentationSnapshot::new(snapshot, &settings).with_account_lanes(lanes)
+        })
         .collect()
 }
 
@@ -1843,5 +1985,42 @@ mod reset_backfill_tests {
         assert!(active_rate_limit_backoff_remaining(&state, ProviderId::Claude, now).is_some());
         record_rate_limit_outcome(&mut state, ProviderId::Claude, None, now);
         assert!(active_rate_limit_backoff_remaining(&state, ProviderId::Claude, now).is_none());
+    }
+
+    #[test]
+    fn presentation_snapshot_omits_empty_account_lanes_and_serializes_multi_account_lanes() {
+        let metadata = codexbar::core::instantiate_provider(ProviderId::Gemini)
+            .metadata()
+            .clone();
+        let snap = ProviderUsageSnapshot::from_error(
+            ProviderId::Gemini,
+            &metadata,
+            "pending".to_string(),
+            codexbar::core::ProviderStateKind::Unknown,
+        );
+        let settings = Settings::default();
+
+        let empty_json = serde_json::to_value(ProviderUsagePresentationSnapshot::new(
+            snap.clone(),
+            &settings,
+        ))
+        .expect("serialize empty lanes");
+        assert!(empty_json.get("accountLanes").is_none());
+
+        let lane = AccountLaneSnapshot::from_provider_snapshot(
+            "acc-1".to_string(),
+            "工作号".to_string(),
+            true,
+            &snap,
+        );
+        let multi_json = serde_json::to_value(
+            ProviderUsagePresentationSnapshot::new(snap, &settings).with_account_lanes(vec![lane]),
+        )
+        .expect("serialize populated lanes");
+        let lanes = multi_json["accountLanes"].as_array().expect("lanes array");
+        assert_eq!(lanes.len(), 1);
+        assert_eq!(lanes[0]["accountId"], "acc-1");
+        assert_eq!(lanes[0]["label"], "工作号");
+        assert_eq!(lanes[0]["isActive"], true);
     }
 }

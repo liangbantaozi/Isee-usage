@@ -12,6 +12,14 @@ const tauriMocks = vi.hoisted(() => ({
   openProviderDashboard: vi.fn(),
   openExternalUrl: vi.fn(),
   getAppInfo: vi.fn(),
+  getTokenAccounts: vi.fn(),
+  addTokenAccount: vi.fn(),
+  removeTokenAccount: vi.fn(),
+  setActiveTokenAccount: vi.fn(),
+  codexAccountsList: vi.fn(),
+  codexAccountAdd: vi.fn(),
+  codexAccountRemove: vi.fn(),
+  codexAccountSwitch: vi.fn(),
 }));
 
 const eventMocks = vi.hoisted(() => ({

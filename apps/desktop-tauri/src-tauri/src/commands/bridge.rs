@@ -407,6 +407,56 @@ fn default_error_state() -> codexbar::core::ProviderStateKind {
     codexbar::core::ProviderStateKind::Unknown
 }
 
+/// Per-account quota snapshot rendered inside an expanded multi-account provider card.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AccountLaneSnapshot {
+    pub account_id: String,
+    pub label: String,
+    pub is_active: bool,
+    pub primary: RateWindowSnapshot,
+    #[serde(default)]
+    pub primary_label: Option<String>,
+    #[serde(default)]
+    pub secondary: Option<RateWindowSnapshot>,
+    #[serde(default)]
+    pub secondary_label: Option<String>,
+    #[serde(default)]
+    pub plan_name: Option<String>,
+    #[serde(default)]
+    pub source_label: String,
+    #[serde(default)]
+    pub updated_at: String,
+    #[serde(default)]
+    pub error: Option<String>,
+    #[serde(default = "default_error_state")]
+    pub error_state: codexbar::core::ProviderStateKind,
+}
+
+impl AccountLaneSnapshot {
+    pub(crate) fn from_provider_snapshot(
+        account_id: String,
+        label: String,
+        is_active: bool,
+        snapshot: &ProviderUsageSnapshot,
+    ) -> Self {
+        Self {
+            account_id,
+            label,
+            is_active,
+            primary: snapshot.primary.clone(),
+            primary_label: snapshot.primary_label.clone(),
+            secondary: snapshot.secondary.clone(),
+            secondary_label: snapshot.secondary_label.clone(),
+            plan_name: snapshot.plan_name.clone(),
+            source_label: snapshot.source_label.clone(),
+            updated_at: snapshot.updated_at.clone(),
+            error: snapshot.error.clone(),
+            error_state: snapshot.error_state,
+        }
+    }
+}
+
 /// Provider payload after applying settings-driven cross-surface presentation.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -416,6 +466,8 @@ pub struct ProviderUsagePresentationSnapshot {
     pub selected_metric: RateWindowSnapshot,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub hidden_usage_item_ids: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub account_lanes: Vec<AccountLaneSnapshot>,
 }
 
 impl ProviderUsagePresentationSnapshot {
@@ -433,7 +485,13 @@ impl ProviderUsagePresentationSnapshot {
             snapshot,
             selected_metric,
             hidden_usage_item_ids,
+            account_lanes: Vec::new(),
         }
+    }
+
+    pub(crate) fn with_account_lanes(mut self, lanes: Vec<AccountLaneSnapshot>) -> Self {
+        self.account_lanes = lanes;
+        self
     }
 }
 

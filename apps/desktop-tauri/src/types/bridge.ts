@@ -726,6 +726,21 @@ export type ProviderStateKind =
   | "localRuntimeOffline"
   | "unknown";
 
+export interface AccountLaneSnapshot {
+  accountId: string;
+  label: string;
+  isActive: boolean;
+  primary: RateWindowSnapshot;
+  primaryLabel?: string | null;
+  secondary?: RateWindowSnapshot | null;
+  secondaryLabel?: string | null;
+  planName?: string | null;
+  sourceLabel: string;
+  updatedAt: string;
+  error: string | null;
+  errorState: ProviderStateKind;
+}
+
 export interface ProviderUsageSnapshot {
   providerId: string;
   displayName: string;
@@ -774,6 +789,8 @@ export interface ProviderUsageSnapshot {
   sessionEquivalentForecast?: SessionEquivalentForecastSnapshot | null;
   /** Recorded remaining-quota burndown; Codex and Claude only. */
   quotaBurndown?: QuotaBurndownSnapshot | null;
+  /** Per-account quota snapshots when multiple accounts are configured for this provider. */
+  accountLanes?: AccountLaneSnapshot[];
 }
 
 export interface WayfinderRouteSummary {

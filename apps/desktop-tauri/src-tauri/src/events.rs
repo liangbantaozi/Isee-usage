@@ -4,7 +4,7 @@
 //! and each call site discards the emit result. A failed emit leaves the UI
 //! stale, but the next refresh corrects it.
 use serde::Serialize;
-use tauri::{AppHandle, Emitter};
+use tauri::{AppHandle, Emitter, Manager};
 
 use crate::commands::ProviderUsageSnapshot;
 use crate::state::UpdateStatePayload;
@@ -75,8 +75,18 @@ pub fn emit_surface_mode_changed(
 
 pub fn emit_provider_updated(app: &AppHandle, snapshot: &ProviderUsageSnapshot) {
     let settings = codexbar::settings::Settings::load();
+    let lanes = app
+        .try_state::<std::sync::Mutex<crate::state::AppState>>()
+        .and_then(|state| {
+            state
+                .lock()
+                .ok()
+                .and_then(|guard| guard.account_lanes_cache.get(&snapshot.provider_id).cloned())
+        })
+        .unwrap_or_default();
     let presentation =
-        crate::commands::ProviderUsagePresentationSnapshot::new(snapshot.clone(), &settings);
+        crate::commands::ProviderUsagePresentationSnapshot::new(snapshot.clone(), &settings)
+            .with_account_lanes(lanes);
     let _emit_provider = app.emit(PROVIDER_UPDATED, presentation);
 }
 

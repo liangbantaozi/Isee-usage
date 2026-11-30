@@ -183,4 +183,53 @@ describe("iseeusageModel", () => {
     expect(formatResetTime(null, "周日 08:00 重置", now)).toBe("周日 08:00 重置");
     expect(formatResetTime(null, null, now)).toBe("重置时间：—");
   });
+
+  it("maps multiple accountLanes onto the same provider card without conflating missing with 0%", () => {
+    const geminiMeta = ISEEUSAGE_PROVIDERS[1];
+    const row = buildProviderRowViewModel(
+      geminiMeta,
+      makeSnapshot("gemini", {
+        primary: makeWindow({ usedPercent: 10, remainingPercent: 90 }),
+        accountLanes: [
+          {
+            accountId: "acc-1",
+            label: "工作号",
+            isActive: true,
+            primary: makeWindow({ usedPercent: 10, remainingPercent: 90 }),
+            primaryLabel: "5 小时会话窗口",
+            secondary: makeWindow({ usedPercent: 25, remainingPercent: 75, windowMinutes: 10080 }),
+            secondaryLabel: "7 天总配额",
+            sourceLabel: "Gemini 网页会话",
+            updatedAt: "2026-11-30T10:00:00Z",
+            error: null,
+            errorState: "ready",
+          },
+          {
+            accountId: "acc-2",
+            label: "个人号",
+            isActive: false,
+            primary: makeWindow({ usedPercent: 0, remainingPercent: 100 }),
+            primaryLabel: "5 小时会话窗口",
+            secondary: null,
+            secondaryLabel: null,
+            sourceLabel: "Gemini 网页会话",
+            updatedAt: "2026-11-30T10:00:00Z",
+            error: "Session expired (401)",
+            errorState: "expiredSession",
+          },
+        ],
+      }),
+      undefined,
+    );
+
+    expect(row.accountCount).toBe(2);
+    expect(row.accounts).toHaveLength(2);
+    expect(row.accounts[0].label).toBe("工作号");
+    expect(row.accounts[0].isActive).toBe(true);
+    expect(row.accounts[0].remainingPct).toBe(90);
+    expect(row.accounts[0].secondarySummary).toContain("75%");
+    expect(row.accounts[1].label).toBe("个人号");
+    expect(row.accounts[1].remainingPct).toBeNull();
+    expect(row.accounts[1].badge).toBe("未登录");
+  });
 });

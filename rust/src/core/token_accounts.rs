@@ -379,10 +379,17 @@ impl TokenAccountSupport {
                 requires_manual_cookie_source: false,
                 cookie_name: None,
             }),
+            ProviderId::Gemini => Some(TokenAccountSupport {
+                title: "Gemini web sessions",
+                subtitle: "Store labeled Gemini Cookie headers from gemini.google.com/usage.",
+                placeholder: "Cookie: __Secure-1PSID=...; ...",
+                injection: TokenInjection::CookieHeader,
+                requires_manual_cookie_source: true,
+                cookie_name: None,
+            }),
             // These providers don't support token accounts
             ProviderId::Codex
             | ProviderId::Pi
-            | ProviderId::Gemini
             | ProviderId::Antigravity
             | ProviderId::Kiro
             | ProviderId::VertexAI
@@ -911,8 +918,8 @@ mod tests {
         assert!(TokenAccountSupport::is_supported(ProviderId::Doubao));
         assert!(TokenAccountSupport::is_supported(ProviderId::OpenCodeGo));
         assert!(TokenAccountSupport::is_supported(ProviderId::Aixy));
+        assert!(TokenAccountSupport::is_supported(ProviderId::Gemini));
         assert!(!TokenAccountSupport::is_supported(ProviderId::Codex));
-        assert!(!TokenAccountSupport::is_supported(ProviderId::Gemini));
         assert!(!TokenAccountSupport::is_supported(ProviderId::Hyper));
         assert!(!TokenAccountSupport::is_supported(ProviderId::GitKraken));
         assert!(!TokenAccountSupport::is_supported(ProviderId::Bifrost));

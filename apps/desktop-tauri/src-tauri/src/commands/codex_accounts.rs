@@ -210,7 +210,167 @@ pub(crate) async fn refresh_codex_account_lanes(
         Err(e) => tracing::warn!("codex account lanes: failed to persist snapshots: {e}"),
         Ok(true) => {}
     }
+    let lanes = build_codex_account_lanes();
+    if lanes.is_empty() {
+        state.account_lanes_cache.remove("codex");
+    } else {
+        state
+            .account_lanes_cache
+            .insert("codex".to_string(), lanes);
+    }
+    let codex_snapshot = state
+        .provider_cache
+        .iter()
+        .find(|snap| snap.provider_id == "codex")
+        .cloned();
+    drop(state);
+
+    if let Some(snapshot) = codex_snapshot {
+        events::emit_provider_updated(&app, &snapshot);
+    }
     events::emit_codex_accounts_updated(&app);
+}
+
+fn rate_window_from_codex_usage(
+    window: &codexbar::codex_accounts::UsageWindowSnapshot,
+) -> RateWindowSnapshot {
+    let used_percent = window.used_percent.clamp(0.0, 100.0);
+    let remaining_percent = window.remaining_percent().clamp(0.0, 100.0);
+    let window_minutes = (window.limit_window_seconds > 0)
+        .then(|| u32::try_from(window.limit_window_seconds / 60).ok())
+        .flatten();
+    RateWindowSnapshot {
+        used_percent,
+        remaining_percent,
+        window_minutes,
+        resets_at: window.reset_at.map(|dt| dt.to_rfc3339()),
+        reset_description: None,
+        is_exhausted: remaining_percent <= 0.0,
+        is_informational: false,
+        description_is_detail: false,
+        reserve_percent: None,
+        reserve_description: None,
+        reserve_will_last_to_reset: false,
+        reserve_eta_seconds: None,
+        monthly_limit_block: None,
+    }
+}
+
+/// Build per-account quota lanes for Codex from persisted `SnapshotStore` data
+/// when the user has configured multiple Codex accounts.
+pub(crate) fn build_codex_account_lanes() -> Vec<AccountLaneSnapshot> {
+    let Ok(accounts) = load_codex_accounts() else {
+        return Vec::new();
+    };
+    if accounts.len() <= 1 {
+        return Vec::new();
+    }
+    let names = display_names_by_id(&accounts);
+    let active_id = CodexAccountManager::new()
+        .discover_ambient_account(&accounts)
+        .map(|account| account.id);
+    let snapshots = SnapshotStore::new().load().unwrap_or_default();
+
+    accounts
+        .iter()
+        .map(|account| {
+            let label = names
+                .get(&account.id)
+                .cloned()
+                .or_else(|| account.nickname.clone())
+                .or_else(|| account.email_hint.clone())
+                .unwrap_or_else(|| "Codex 账号".to_string());
+            let is_active = active_id == Some(account.id);
+
+            if let Some(snap) = snapshots.get(&account.id) {
+                let (primary, primary_label, secondary, secondary_label) =
+                    match (&snap.primary_window, &snap.secondary_window) {
+                        (Some(p), Some(s)) => (
+                            rate_window_from_codex_usage(p),
+                            Some("5 小时会话窗口".to_string()),
+                            Some(rate_window_from_codex_usage(s)),
+                            Some("7 天总配额".to_string()),
+                        ),
+                        (Some(p), None) => (
+                            rate_window_from_codex_usage(p),
+                            Some("5 小时会话窗口".to_string()),
+                            None,
+                            None,
+                        ),
+                        (None, Some(s)) => (
+                            rate_window_from_codex_usage(s),
+                            Some("7 天总配额".to_string()),
+                            None,
+                            None,
+                        ),
+                        (None, None) => (
+                            RateWindowSnapshot {
+                                used_percent: 0.0,
+                                remaining_percent: 100.0,
+                                window_minutes: None,
+                                resets_at: None,
+                                reset_description: Some("暂无窗口数据".to_string()),
+                                is_exhausted: false,
+                                is_informational: true,
+                                description_is_detail: false,
+                                reserve_percent: None,
+                                reserve_description: None,
+                                reserve_will_last_to_reset: false,
+                                reserve_eta_seconds: None,
+                                monthly_limit_block: None,
+                            },
+                            Some("5 小时会话窗口".to_string()),
+                            None,
+                            None,
+                        ),
+                    };
+
+                AccountLaneSnapshot {
+                    account_id: account.id.to_string(),
+                    label,
+                    is_active,
+                    primary,
+                    primary_label,
+                    secondary,
+                    secondary_label,
+                    plan_name: snap.plan.clone(),
+                    source_label: "Codex 多账号".to_string(),
+                    updated_at: snap.updated_at.to_rfc3339(),
+                    error: None,
+                    error_state: codexbar::core::ProviderStateKind::Ready,
+                }
+            } else {
+                AccountLaneSnapshot {
+                    account_id: account.id.to_string(),
+                    label,
+                    is_active,
+                    primary: RateWindowSnapshot {
+                        used_percent: 0.0,
+                        remaining_percent: 100.0,
+                        window_minutes: None,
+                        resets_at: None,
+                        reset_description: None,
+                        is_exhausted: false,
+                        is_informational: false,
+                        description_is_detail: false,
+                        reserve_percent: None,
+                        reserve_description: None,
+                        reserve_will_last_to_reset: false,
+                        reserve_eta_seconds: None,
+                        monthly_limit_block: None,
+                    },
+                    primary_label: Some("5 小时会话窗口".to_string()),
+                    secondary: None,
+                    secondary_label: None,
+                    plan_name: None,
+                    source_label: "Codex 多账号".to_string(),
+                    updated_at: String::new(),
+                    error: Some("尚未获取到该账号额度，点击刷新重试".to_string()),
+                    error_state: codexbar::core::ProviderStateKind::Unknown,
+                }
+            }
+        })
+        .collect()
 }
 
 fn observe_codex_account_lane_outcome(

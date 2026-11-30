@@ -1,4 +1,8 @@
-import type { ProviderUsageSnapshot, RateWindowSnapshot } from "../types/bridge";
+import type {
+  AccountLaneSnapshot,
+  ProviderUsageSnapshot,
+  RateWindowSnapshot,
+} from "../types/bridge";
 
 export type IseeUsageProviderId =
   | "antigravity"
@@ -69,6 +73,19 @@ export interface QuotaSubWindowView {
   tone: VisualTone;
 }
 
+export interface AccountLaneViewModel {
+  accountId: string;
+  label: string;
+  isActive: boolean;
+  remainingPct: number | null;
+  primaryWindowLabel: string;
+  resetText: string;
+  secondarySummary: string | null;
+  tone: VisualTone;
+  badge: string | null;
+  errorText: string | null;
+}
+
 export interface ProviderRowViewModel {
   id: IseeUsageProviderId;
   displayName: string;
@@ -84,6 +101,8 @@ export interface ProviderRowViewModel {
   officialUrl: string;
   notice: { kind: "neutral" | "warn" | "crit"; text: string } | null;
   subwindows: QuotaSubWindowView[];
+  accounts: AccountLaneViewModel[];
+  accountCount: number;
 }
 
 function clampPct(value: number): number {
@@ -269,6 +288,92 @@ function extractSubwindows(
   return rows;
 }
 
+function extractAccountLanes(
+  lanes: readonly AccountLaneSnapshot[] | undefined,
+  meta: IseeUsageProviderMeta,
+  nowMs: number,
+): AccountLaneViewModel[] {
+  if (!lanes || lanes.length === 0) {
+    return [];
+  }
+  return lanes.map((lane) => {
+    const label = lane.label.trim() || `${meta.displayName} 账号`;
+    const primaryWindowLabel = formatWindowLabel(
+      lane.primaryLabel ?? meta.defaultWindowLabel,
+      lane.primary.windowMinutes,
+    );
+    const hasError = Boolean(lane.error && lane.error.trim().length > 0);
+    if (hasError) {
+      const errLower = (lane.error ?? "").toLowerCase();
+      const isAuth =
+        lane.errorState === "needsAuthentication" ||
+        lane.errorState === "expiredSession" ||
+        errLower.includes("auth") ||
+        errLower.includes("login") ||
+        errLower.includes("cookie") ||
+        errLower.includes("401");
+      return {
+        accountId: lane.accountId,
+        label,
+        isActive: lane.isActive,
+        remainingPct: null,
+        primaryWindowLabel,
+        resetText: isAuth ? "需重新登录" : "读取失败",
+        secondarySummary: null,
+        tone: "missing",
+        badge: isAuth ? "未登录" : "异常",
+        errorText: lane.error,
+      };
+    }
+
+    const activeWin =
+      lane.primary.isInformational && lane.secondary && !lane.secondary.isInformational
+        ? lane.secondary
+        : lane.primary;
+    const rawPct = computeRemainingPct(activeWin);
+    const remainingPct =
+      rawPct === null ? null : rawPct === 0 || activeWin.isExhausted ? 0 : rawPct;
+    const tone = toneForRemaining(remainingPct, false);
+    const badge =
+      remainingPct === null
+        ? "无此窗口"
+        : remainingPct === 0
+          ? "已耗尽"
+          : remainingPct < 20
+            ? "偏低"
+            : null;
+    const resetText =
+      remainingPct === null
+        ? activeWin.resetDescription?.trim() || "暂无窗口数据"
+        : formatResetTime(activeWin.resetsAt, activeWin.resetDescription, nowMs);
+
+    let secondarySummary: string | null = null;
+    if (lane.secondary && activeWin !== lane.secondary) {
+      const secPct = computeRemainingPct(lane.secondary);
+      if (secPct !== null) {
+        const secLabel = formatWindowLabel(
+          lane.secondaryLabel ?? "7 天总配额",
+          lane.secondary.windowMinutes,
+        );
+        secondarySummary = `${secLabel} ${secPct}%`;
+      }
+    }
+
+    return {
+      accountId: lane.accountId,
+      label,
+      isActive: lane.isActive,
+      remainingPct,
+      primaryWindowLabel,
+      resetText,
+      secondarySummary,
+      tone,
+      badge,
+      errorText: null,
+    };
+  });
+}
+
 /**
  * Resolve one provider row view model, strictly separating:
  *  - real 0% exhausted vs missing fields ("—")
@@ -280,6 +385,21 @@ export function buildProviderRowViewModel(
   lastGoodSnapshot: ProviderUsageSnapshot | undefined,
   nowMs: number = Date.now(),
 ): ProviderRowViewModel {
+  const base = buildBaseProviderRowViewModel(meta, snapshot, lastGoodSnapshot, nowMs);
+  const accounts = extractAccountLanes(snapshot?.accountLanes, meta, nowMs);
+  return {
+    ...base,
+    accounts,
+    accountCount: accounts.length,
+  };
+}
+
+function buildBaseProviderRowViewModel(
+  meta: IseeUsageProviderMeta,
+  snapshot: ProviderUsageSnapshot | undefined,
+  lastGoodSnapshot: ProviderUsageSnapshot | undefined,
+  nowMs: number = Date.now(),
+): Omit<ProviderRowViewModel, "accounts" | "accountCount"> {
   if (!snapshot) {
     return {
       id: meta.id,

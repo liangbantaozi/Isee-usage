@@ -3,6 +3,7 @@ import type { BootstrapState, ThemePreference } from "../types/bridge";
 import { useSettings } from "../hooks/useSettings";
 import { closeSettingsWindow, getAppInfo } from "../lib/tauri";
 import { ColdySnowmanIcon } from "../components/ColdySnowmanIcon";
+import { MultiAccountManager } from "../components/MultiAccountManager";
 
 const REFRESH_INTERVAL_OPTIONS = [
   { value: 60, label: "每 1 分钟" },
@@ -23,7 +24,7 @@ export default function Settings({
 }) {
   const { settings, saving, error, update } = useSettings(state.settings);
   const [dataDir, setDataDir] = useState<string>(".\\data\\");
-  const [appVersion, setAppVersion] = useState<string>("0.2.0");
+  const [appVersion, setAppVersion] = useState<string>("0.3.0");
 
   useEffect(() => {
     let active = true;
@@ -159,6 +160,8 @@ export default function Settings({
             </span>
           </div>
         </section>
+
+        <MultiAccountManager />
 
         <section className="coldy-about-card" aria-label="关于与许可证">
           <div className="coldy-about-card__title">IseeUsage v{appVersion}</div>

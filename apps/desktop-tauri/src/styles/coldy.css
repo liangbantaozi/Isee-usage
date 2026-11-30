@@ -806,3 +806,263 @@
   border-radius: 7px;
   padding: 7px 10px;
 }
+
+/* ── Multi-account badges, card-internal lanes & settings manager ───── */
+.coldy-account-count-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: var(--coldy-radius-pill);
+  font-size: 10.5px;
+  font-weight: 560;
+  color: var(--coldy-accent);
+  background: var(--coldy-panel-subsurface);
+  border: 1px solid var(--coldy-card-border-hover);
+  white-space: nowrap;
+}
+
+.coldy-accounts-section {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding-bottom: 6px;
+  border-bottom: 1px dashed var(--coldy-card-border);
+}
+
+.coldy-accounts-section__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--coldy-text-secondary);
+}
+
+.coldy-accounts-manage-link {
+  border: none;
+  background: transparent;
+  color: var(--coldy-accent);
+  font-family: inherit;
+  font-size: 11px;
+  cursor: pointer;
+  padding: 0;
+}
+
+.coldy-accounts-manage-link:hover {
+  text-decoration: underline;
+}
+
+.coldy-accounts-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.coldy-account-card {
+  background: var(--coldy-panel-subsurface);
+  border: 1px solid var(--coldy-card-border);
+  border-radius: 8px;
+  padding: 7px 9px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.coldy-account-card--active {
+  border-color: var(--coldy-accent);
+}
+
+.coldy-account-card__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.coldy-account-card__title {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+.coldy-account-card__name {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--coldy-text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.coldy-account-card__right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.coldy-account-card__meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 10.5px;
+  color: var(--coldy-text-secondary);
+}
+
+.coldy-account-card__err {
+  font-size: 10.5px;
+  color: var(--coldy-crit-fg);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.coldy-ma-panel {
+  background: var(--coldy-panel-surface);
+  border: 1px solid var(--coldy-card-border);
+  border-radius: var(--coldy-radius-card);
+  padding: 11px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.coldy-ma-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.coldy-ma-tab {
+  border: 1px solid var(--coldy-card-border);
+  background: var(--coldy-panel-subsurface);
+  color: var(--coldy-text-secondary);
+  font-family: inherit;
+  font-size: 11px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.coldy-ma-tab--active {
+  color: var(--coldy-accent);
+  border-color: var(--coldy-accent);
+  font-weight: 600;
+}
+
+.coldy-ma-hint {
+  font-size: 11px;
+  color: var(--coldy-text-secondary);
+  line-height: 1.45;
+}
+
+.coldy-ma-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.coldy-ma-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 7px;
+  background: var(--coldy-panel-subsurface);
+  border: 1px solid var(--coldy-card-border);
+}
+
+.coldy-ma-item__info {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.coldy-ma-item__label {
+  font-size: 12px;
+  font-weight: 560;
+  color: var(--coldy-text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.coldy-ma-item__actions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.coldy-ma-active-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 5px;
+  border-radius: var(--coldy-radius-pill);
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--coldy-accent);
+  background: rgba(56, 189, 248, 0.14);
+}
+
+.coldy-ma-mini-btn {
+  border: 1px solid var(--coldy-card-border);
+  background: var(--coldy-panel-surface);
+  color: var(--coldy-text-primary);
+  font-family: inherit;
+  font-size: 10.5px;
+  padding: 2px 7px;
+  border-radius: 5px;
+  cursor: pointer;
+}
+
+.coldy-ma-mini-btn--danger {
+  color: var(--coldy-crit-fg);
+}
+
+.coldy-ma-empty {
+  font-size: 11px;
+  color: var(--coldy-text-secondary);
+  padding: 6px 8px;
+  border-radius: 7px;
+  background: var(--coldy-panel-subsurface);
+}
+
+.coldy-ma-form {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.coldy-ma-input {
+  width: 100%;
+  box-sizing: border-box;
+  border: 1px solid var(--coldy-card-border);
+  background: var(--coldy-panel-subsurface);
+  color: var(--coldy-text-primary);
+  font-family: inherit;
+  font-size: 11.5px;
+  padding: 6px 8px;
+  border-radius: 6px;
+}
+
+.coldy-ma-submit {
+  width: 100%;
+  justify-content: center;
+}
+
+.coldy-ma-feedback {
+  font-size: 11px;
+  color: var(--coldy-accent);
+}
+
+.coldy-ma-feedback--err {
+  color: var(--coldy-crit-fg);
+}

@@ -12,6 +12,14 @@ const tauriMocks = vi.hoisted(() => ({
   openProviderDashboard: vi.fn(),
   openExternalUrl: vi.fn(),
   getAppInfo: vi.fn(),
+  getTokenAccounts: vi.fn(),
+  addTokenAccount: vi.fn(),
+  removeTokenAccount: vi.fn(),
+  setActiveTokenAccount: vi.fn(),
+  codexAccountsList: vi.fn(),
+  codexAccountAdd: vi.fn(),
+  codexAccountRemove: vi.fn(),
+  codexAccountSwitch: vi.fn(),
 }));
 
 const eventMocks = vi.hoisted(() => ({
@@ -196,12 +204,27 @@ describe("IseeUsage TrayPanel (Coldy UI)", () => {
     tauriMocks.openExternalUrl.mockResolvedValue(undefined);
     tauriMocks.getAppInfo.mockResolvedValue({
       name: "IseeUsage",
-      version: "0.1.0",
+      version: "0.3.0",
       buildNumber: "dev",
       updateChannel: "stable",
       tagline: "Windows 轻量 AI 平台剩余额度托盘工具",
       dataDir: "D:\\IseeUsage\\data",
     });
+    tauriMocks.getTokenAccounts.mockResolvedValue({
+      providerId: "gemini",
+      support: {
+        providerId: "gemini",
+        displayName: "Gemini",
+        title: "Gemini web sessions",
+        subtitle: "",
+        placeholder: "",
+      },
+      accounts: [],
+      activeIndex: 0,
+    });
+    tauriMocks.setActiveTokenAccount.mockResolvedValue(undefined);
+    tauriMocks.codexAccountsList.mockResolvedValue([]);
+    tauriMocks.codexAccountSwitch.mockResolvedValue(undefined);
   });
 
   it("renders real 0% exhausted vs missing '—' and distinguishes all 5 providers", async () => {
@@ -382,5 +405,64 @@ describe("IseeUsage TrayPanel (Coldy UI)", () => {
     fireEvent.click(settingsBtn);
     expect(screen.getByTestId("tray-inline-settings")).toBeInTheDocument();
     expect(screen.getByText("D:\\IseeUsage\\data")).toBeInTheDocument();
+  });
+
+  it("folds multiple accounts inside the same provider card and allows switching default account", async () => {
+    tauriMocks.getCachedProviders.mockResolvedValue([
+      makeSnapshot("gemini", {
+        primary: rateWindow({ usedPercent: 15, remainingPercent: 85 }),
+        accountLanes: [
+          {
+            accountId: "acc-1",
+            label: "主号",
+            isActive: true,
+            primary: rateWindow({ usedPercent: 15, remainingPercent: 85 }),
+            primaryLabel: "5 小时会话窗口",
+            secondary: rateWindow({ usedPercent: 30, remainingPercent: 70, windowMinutes: 10080 }),
+            secondaryLabel: "7 天总配额",
+            sourceLabel: "Gemini 网页会话",
+            updatedAt: "2026-11-30T10:00:00Z",
+            error: null,
+            errorState: "ready",
+          },
+          {
+            accountId: "acc-2",
+            label: "副号",
+            isActive: false,
+            primary: rateWindow({ usedPercent: 60, remainingPercent: 40 }),
+            primaryLabel: "5 小时会话窗口",
+            secondary: null,
+            secondaryLabel: null,
+            sourceLabel: "Gemini 网页会话",
+            updatedAt: "2026-11-30T10:00:00Z",
+            error: null,
+            errorState: "ready",
+          },
+        ],
+      }),
+    ]);
+
+    render(<TrayPanel state={makeBootstrap()} />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId("account-count-gemini")).toHaveTextContent("2 账号");
+    });
+
+    const geminiTrigger = screen
+      .getByTestId("provider-row-gemini")
+      .querySelector("button")!;
+    fireEvent.click(geminiTrigger);
+
+    const accountsPanel = screen.getByTestId("provider-accounts-gemini");
+    expect(accountsPanel).toHaveTextContent("主号");
+    expect(accountsPanel).toHaveTextContent("剩余 85%");
+    expect(accountsPanel).toHaveTextContent("副号");
+    expect(accountsPanel).toHaveTextContent("剩余 40%");
+
+    const switchBtn = screen.getByRole("button", { name: "设为默认" });
+    fireEvent.click(switchBtn);
+    await waitFor(() => {
+      expect(tauriMocks.setActiveTokenAccount).toHaveBeenCalledWith("gemini", "acc-2");
+    });
   });
 });

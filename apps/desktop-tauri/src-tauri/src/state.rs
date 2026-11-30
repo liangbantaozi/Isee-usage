@@ -121,6 +121,8 @@ pub struct AppState {
     pub current_target: SurfaceTarget,
     pub tray_anchor: Option<TrayAnchor>,
     pub provider_cache: Vec<ProviderUsageSnapshot>,
+    /// Per-provider multi-account quota lanes keyed by canonical `provider_id`.
+    pub account_lanes_cache: HashMap<String, Vec<crate::commands::AccountLaneSnapshot>>,
     pub transient_provider_failure_counts: HashMap<ProviderId, u8>,
     /// Per-provider rate-limit backoff deadline `(until, consecutive_hits)`.
     /// Prevents hammering providers that returned HTTP 429 / rate-limit errors.
@@ -202,6 +204,7 @@ impl AppState {
             current_target: SurfaceTarget::Summary,
             tray_anchor: None,
             provider_cache: Vec::new(),
+            account_lanes_cache: HashMap::new(),
             transient_provider_failure_counts: HashMap::new(),
             rate_limit_backoff_until: HashMap::new(),
             last_good_owners: HashMap::new(),

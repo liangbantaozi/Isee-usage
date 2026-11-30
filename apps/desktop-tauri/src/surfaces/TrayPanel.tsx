@@ -4,13 +4,16 @@ import { useProviders } from "../hooks/useProviders";
 import { useSettings } from "../hooks/useSettings";
 import { resolveTheme } from "../hooks/useTheme";
 import {
+  codexAccountSwitch,
   dismissTrayPanel,
   getAppInfo,
   openExternalUrl,
   openProviderDashboard,
   revealTrayPanelWindow,
+  setActiveTokenAccount,
 } from "../lib/tauri";
 import { ColdySnowmanIcon } from "../components/ColdySnowmanIcon";
+import { MultiAccountManager } from "../components/MultiAccountManager";
 import {
   buildProviderRows,
   type IseeUsageProviderId,
@@ -96,7 +99,7 @@ export default function TrayPanel({ state }: { state: BootstrapState }) {
   const [selectedIndex, setSelectedIndex] = useState<number>(0);
   const [settingsOpen, setSettingsOpen] = useState<boolean>(false);
   const [dataDir, setDataDir] = useState<string>(".\\data\\");
-  const [appVersion, setAppVersion] = useState<string>("0.2.0");
+  const [appVersion, setAppVersion] = useState<string>("0.3.0");
   const [lastUpdatedLabel, setLastUpdatedLabel] = useState<string>("等待刷新");
 
   const lastGoodMapRef = useRef<Map<string, ProviderUsageSnapshot>>(new Map());
@@ -162,6 +165,24 @@ export default function TrayPanel({ state }: { state: BootstrapState }) {
     setSelectedIndex(index);
     setExpandedId((prev) => (prev === id ? null : id));
   }, []);
+
+  const handleSwitchAccount = useCallback(
+    async (providerId: IseeUsageProviderId, accountId: string) => {
+      try {
+        if (providerId === "codex") {
+          if (typeof codexAccountSwitch === "function") {
+            await codexAccountSwitch(accountId);
+          }
+        } else if (typeof setActiveTokenAccount === "function") {
+          await setActiveTokenAccount(providerId, accountId);
+        }
+        refresh();
+      } catch {
+        // Non-fatal: user can retry from settings panel.
+      }
+    },
+    [refresh],
+  );
 
   // Keyboard navigation: ↑ / ↓ select provider, Enter toggle details, Esc collapse or dismiss.
   useEffect(() => {
@@ -424,6 +445,8 @@ export default function TrayPanel({ state }: { state: BootstrapState }) {
             </div>
           </div>
 
+          <MultiAccountManager compact onAccountsChanged={refresh} />
+
           <div className="coldy-about-card">
             <div className="coldy-about-card__title">关于 IseeUsage v{appVersion}</div>
             <div>MIT License · 基于 Win-CodexBar / CodexBar 二次开发。</div>
@@ -464,6 +487,14 @@ export default function TrayPanel({ state }: { state: BootstrapState }) {
                   <div className="coldy-row-top">
                     <div className="coldy-provider-title-wrap">
                       <span className="coldy-provider-name">{row.displayName}</span>
+                      {row.accountCount > 1 && (
+                        <span
+                          className="coldy-account-count-badge"
+                          data-testid={`account-count-${row.id}`}
+                        >
+                          {row.accountCount} 账号
+                        </span>
+                      )}
                       {row.badge && (
                         <span className={badgeClassFor(row.tone)}>{row.badge}</span>
                       )}
@@ -513,6 +544,77 @@ export default function TrayPanel({ state }: { state: BootstrapState }) {
                     id={`detail-${row.id}`}
                     data-testid={`provider-detail-${row.id}`}
                   >
+                    {row.accounts.length > 0 && (
+                      <div
+                        className="coldy-accounts-section"
+                        data-testid={`provider-accounts-${row.id}`}
+                      >
+                        <div className="coldy-accounts-section__head">
+                          <span>已配置账号（{row.accounts.length}）</span>
+                          <button
+                            type="button"
+                            className="coldy-accounts-manage-link"
+                            onClick={() => setSettingsOpen(true)}
+                          >
+                            管理账号
+                          </button>
+                        </div>
+                        <div className="coldy-accounts-list">
+                          {row.accounts.map((acc) => (
+                            <div
+                              key={acc.accountId}
+                              className={`coldy-account-card${
+                                acc.isActive ? " coldy-account-card--active" : ""
+                              }`}
+                              data-testid={`account-lane-${row.id}-${acc.accountId}`}
+                            >
+                              <div className="coldy-account-card__top">
+                                <div className="coldy-account-card__title">
+                                  <span className="coldy-account-card__name" title={acc.label}>
+                                    {acc.label}
+                                  </span>
+                                  {acc.isActive && (
+                                    <span className="coldy-ma-active-pill">默认</span>
+                                  )}
+                                  {acc.badge && (
+                                    <span className={badgeClassFor(acc.tone)}>{acc.badge}</span>
+                                  )}
+                                </div>
+                                <div className="coldy-account-card__right">
+                                  <span className="coldy-subwindow__val">
+                                    {acc.remainingPct === null
+                                      ? "—"
+                                      : `剩余 ${acc.remainingPct}%`}
+                                  </span>
+                                  {!acc.isActive && (
+                                    <button
+                                      type="button"
+                                      className="coldy-ma-mini-btn"
+                                      onClick={() =>
+                                        void handleSwitchAccount(row.id, acc.accountId)
+                                      }
+                                    >
+                                      设为默认
+                                    </button>
+                                  )}
+                                </div>
+                              </div>
+                              <ProgressBar pct={acc.remainingPct} tone={acc.tone} />
+                              <div className="coldy-account-card__meta">
+                                <span>{acc.resetText}</span>
+                                {acc.secondarySummary && <span>{acc.secondarySummary}</span>}
+                              </div>
+                              {acc.errorText && (
+                                <div className="coldy-account-card__err" title={acc.errorText}>
+                                  {acc.errorText}
+                                </div>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
                     {row.notice && (
                       <div
                         className={`coldy-detail-notice${
