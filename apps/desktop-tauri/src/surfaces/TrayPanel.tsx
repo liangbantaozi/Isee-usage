@@ -99,7 +99,7 @@ export default function TrayPanel({ state }: { state: BootstrapState }) {
   const [selectedIndex, setSelectedIndex] = useState<number>(0);
   const [settingsOpen, setSettingsOpen] = useState<boolean>(false);
   const [dataDir, setDataDir] = useState<string>(".\\data\\");
-  const [appVersion, setAppVersion] = useState<string>("0.3.0");
+  const [appVersion, setAppVersion] = useState<string>("0.3.1");
   const [lastUpdatedLabel, setLastUpdatedLabel] = useState<string>("等待刷新");
 
   const lastGoodMapRef = useRef<Map<string, ProviderUsageSnapshot>>(new Map());
