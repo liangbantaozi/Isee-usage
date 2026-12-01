@@ -18,6 +18,7 @@ vi.mock("@tauri-apps/api/webviewWindow", () => ({
 
 const tauriMocks = vi.hoisted(() => ({
   getBootstrapState: vi.fn(),
+  getLocaleStrings: vi.fn(),
   getSettingsSnapshot: vi.fn(),
   setSurfaceMode: vi.fn(),
   getCurrentSurfaceState: vi.fn(),
@@ -37,12 +38,18 @@ vi.mock("./surfaces/TrayPanel", () => ({
 vi.mock("./surfaces/Settings", () => ({
   default: () => <div data-testid="surface-settings" />,
 }));
+vi.mock("./floatbar/FloatBar", () => ({
+  default: ({ state }: { state: BootstrapState }) => (
+    <div data-testid="surface-floatbar">{state.contractVersion}</div>
+  ),
+}));
 
 vi.mock("./hooks/useSurfaceSnapshot", () => ({
   useSurfaceSnapshot: () => surfaceMocks.snapshot,
 }));
 
 import App from "./App";
+import { ALL_LOCALE_KEYS } from "./i18n/keys";
 import type { BootstrapState, SettingsSnapshot } from "./types/bridge";
 
 function settings(overrides: Partial<SettingsSnapshot> = {}): SettingsSnapshot {
@@ -161,6 +168,20 @@ describe("App window-label routing and theme sync", () => {
       expect(queryByTestId("surface-settings")).not.toBeNull();
     });
     expect(queryByTestId("surface-tray-panel")).toBeNull();
+  });
+
+  it("routes the detached float bar while the shared surface is hidden", async () => {
+    webviewWindowMocks.label = "floatbar";
+    tauriMocks.getLocaleStrings.mockResolvedValue({
+      language: "chinese",
+      entries: Object.fromEntries(ALL_LOCALE_KEYS.map((key) => [key, key])),
+    });
+
+    const { findByTestId, queryByTestId } = render(<App />);
+
+    expect((await findByTestId("surface-floatbar")).textContent).toBe("v1");
+    expect(queryByTestId("surface-tray-panel")).toBeNull();
+    expect(queryByTestId("surface-settings")).toBeNull();
   });
 
   it("does not route the shared main window to TrayPanel while hidden", async () => {

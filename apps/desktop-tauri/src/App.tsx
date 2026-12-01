@@ -2,13 +2,17 @@ import { Suspense, lazy, useCallback, useEffect, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { getBootstrapState, getSettingsSnapshot } from "./lib/tauri";
+import { FLOATBAR_WINDOW_LABEL } from "./floatbar/api";
+import { CurrencyProvider } from "./hooks/CurrencyProvider";
 import { useSurfaceSnapshot } from "./hooks/useSurfaceSnapshot";
 import { useTheme } from "./hooks/useTheme";
+import { LocaleProvider } from "./i18n/LocaleProvider";
 import TrayPanel from "./surfaces/TrayPanel";
 import type { BootstrapState, ThemePreference } from "./types/bridge";
 import type { SurfaceSnapshot } from "./hooks/useSurfaceSnapshot";
 
 const Settings = lazy(() => import("./surfaces/Settings"));
+const FloatBar = lazy(() => import("./floatbar/FloatBar"));
 
 function SurfaceFallback() {
   return null;
@@ -126,6 +130,18 @@ export default function App() {
 
   if (isSettingsWindow()) {
     return <DetachedSettingsApp state={state} />;
+  }
+
+  if (getCurrentWebviewWindow().label === FLOATBAR_WINDOW_LABEL) {
+    return (
+      <LocaleProvider>
+        <CurrencyProvider>
+          <Suspense fallback={<SurfaceFallback />}>
+            <FloatBar state={state} />
+          </Suspense>
+        </CurrencyProvider>
+      </LocaleProvider>
+    );
   }
 
   if (isFlyoutWindow()) {
