@@ -1,25 +1,45 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { getCurrentWindow, type ResizeDirection } from "@tauri-apps/api/window";
 import type { BootstrapState, ProviderUsageSnapshot, ThemePreference } from "../types/bridge";
 import { useProviders } from "../hooks/useProviders";
 import { useSettings } from "../hooks/useSettings";
 import { resolveTheme } from "../hooks/useTheme";
 import {
+  beginFlyoutGesture,
   codexAccountSwitch,
   dismissTrayPanel,
+  endFlyoutGesture,
   getAppInfo,
   openExternalUrl,
   openProviderDashboard,
   revealTrayPanelWindow,
   setActiveTokenAccount,
+  setFlyoutSize,
 } from "../lib/tauri";
 import { ColdySnowmanIcon } from "../components/ColdySnowmanIcon";
 import { MultiAccountManager } from "../components/MultiAccountManager";
+import { PanelScaleControl } from "../components/PanelScaleControl";
 import {
   buildProviderRows,
   type IseeUsageProviderId,
   type ProviderRowViewModel,
   type VisualTone,
 } from "../lib/iseeusageModel";
+
+const RESIZE_HANDLES: ReadonlyArray<{
+  direction: ResizeDirection;
+  className: string;
+  label: string;
+}> = [
+  { direction: "North", className: "coldy-resize-handle coldy-resize-handle--n", label: "上边框调整高度" },
+  { direction: "South", className: "coldy-resize-handle coldy-resize-handle--s", label: "下边框调整高度" },
+  { direction: "West", className: "coldy-resize-handle coldy-resize-handle--w", label: "左边框调整宽度" },
+  { direction: "East", className: "coldy-resize-handle coldy-resize-handle--e", label: "右边框调整宽度" },
+  { direction: "NorthWest", className: "coldy-resize-handle coldy-resize-handle--nw", label: "左上角调整尺寸" },
+  { direction: "NorthEast", className: "coldy-resize-handle coldy-resize-handle--ne", label: "右上角调整尺寸" },
+  { direction: "SouthWest", className: "coldy-resize-handle coldy-resize-handle--sw", label: "左下角调整尺寸" },
+  { direction: "SouthEast", className: "coldy-resize-handle coldy-resize-handle--se", label: "右下角调整尺寸" },
+];
 
 const REFRESH_INTERVAL_OPTIONS = [
   { value: 60, label: "每 1 分钟" },
@@ -99,16 +119,84 @@ export default function TrayPanel({ state }: { state: BootstrapState }) {
   const [selectedIndex, setSelectedIndex] = useState<number>(0);
   const [settingsOpen, setSettingsOpen] = useState<boolean>(false);
   const [dataDir, setDataDir] = useState<string>(".\\data\\");
-  const [appVersion, setAppVersion] = useState<string>("0.3.2");
+  const [appVersion, setAppVersion] = useState<string>("0.3.3");
   const [lastUpdatedLabel, setLastUpdatedLabel] = useState<string>("等待刷新");
 
   const lastGoodMapRef = useRef<Map<string, ProviderUsageSnapshot>>(new Map());
   const triggerRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const isUserResizingRef = useRef<boolean>(false);
 
   // Reveal detached flyout window on first paint.
   useEffect(() => {
     void revealTrayPanelWindow().catch(() => {});
   }, []);
+
+  // Persist flyout logical size after user border drag-resizes and release gesture blur guard.
+  useEffect(() => {
+    if (typeof window === "undefined" || !("__TAURI_INTERNALS__" in window)) {
+      return;
+    }
+    let timer: number | undefined;
+    const onResize = () => {
+      if (timer !== undefined) {
+        window.clearTimeout(timer);
+      }
+      timer = window.setTimeout(() => {
+        timer = undefined;
+        const win = getCurrentWindow();
+        void Promise.all([win.innerSize(), win.scaleFactor()])
+          .then(([phys, dpr]) => {
+            const scale = dpr && dpr > 0 ? dpr : 1;
+            const logicalW = Math.round(phys.width / scale);
+            const logicalH = Math.round(phys.height / scale);
+            if (logicalW >= 300 && logicalH >= 360) {
+              void setFlyoutSize(logicalW, logicalH).catch(() => {});
+            }
+          })
+          .catch(() => {})
+          .finally(() => {
+            if (isUserResizingRef.current) {
+              isUserResizingRef.current = false;
+              void endFlyoutGesture().catch(() => {});
+            }
+          });
+      }, 250);
+    };
+    const onPointerUp = () => {
+      if (isUserResizingRef.current) {
+        isUserResizingRef.current = false;
+        void endFlyoutGesture().catch(() => {});
+      }
+    };
+    window.addEventListener("resize", onResize);
+    window.addEventListener("pointerup", onPointerUp);
+    return () => {
+      if (timer !== undefined) {
+        window.clearTimeout(timer);
+      }
+      window.removeEventListener("resize", onResize);
+      window.removeEventListener("pointerup", onPointerUp);
+    };
+  }, []);
+
+  const handleResizePointerDown = useCallback(
+    (direction: ResizeDirection) => (event: React.PointerEvent<HTMLDivElement>) => {
+      if (event.button !== 0) return;
+      event.preventDefault();
+      event.stopPropagation();
+      isUserResizingRef.current = true;
+      void beginFlyoutGesture()
+        .catch(() => {})
+        .finally(() => {
+          if (typeof window !== "undefined" && "__TAURI_INTERNALS__" in window) {
+            void getCurrentWindow()
+              .startResizeDragging(direction)
+              .catch(() => {});
+          }
+        });
+    },
+    [],
+  );
 
   // Load read-only portable data dir & version for compact settings panel.
   useEffect(() => {
@@ -256,6 +344,18 @@ export default function TrayPanel({ state }: { state: BootstrapState }) {
       aria-label="IseeUsage 额度托盘面板"
       data-testid="iseeusage-tray-panel"
     >
+      {/* 四边与四角缩放热区：按下前先武装防失焦保护，拖拽边框不会自动关闭 */}
+      {RESIZE_HANDLES.map((handle) => (
+        <div
+          key={handle.direction}
+          className={handle.className}
+          aria-hidden="true"
+          title={handle.label}
+          data-testid={`flyout-resize-${handle.direction.toLowerCase()}`}
+          onPointerDown={handleResizePointerDown(handle.direction)}
+        />
+      ))}
+
       {/* 顶部栏：雪人徽标 + IseeUsage + 刷新状态 + 手动刷新 + 浅/深色切换 + 精简设置 */}
       <header className="coldy-flyout__header">
         <div className="coldy-brand">
@@ -417,6 +517,19 @@ export default function TrayPanel({ state }: { state: BootstrapState }) {
                 <option value="dark">深色 · 冰岛黑沙滩</option>
                 <option value="auto">跟随系统</option>
               </select>
+            </div>
+
+            <div className="coldy-setting-row coldy-setting-row--stack">
+              <div>
+                <div className="coldy-setting-row__title">面板显示比例</div>
+                <div className="coldy-setting-row__desc">
+                  支持 100% ~ 200%，也可直接拖动托盘面板边缘调整窗口大小
+                </div>
+              </div>
+              <PanelScaleControl
+                value={settings.trayScalePercent}
+                onChange={(nextPercent) => void update({ trayScalePercent: nextPercent })}
+              />
             </div>
 
             <div className="coldy-setting-row">

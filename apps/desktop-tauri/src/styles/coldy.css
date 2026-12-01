@@ -106,6 +106,7 @@
 }
 
 .coldy-flyout {
+  position: relative;
   width: 100%;
   height: 100vh;
   max-height: 100vh;
@@ -1100,4 +1101,183 @@
 
 .coldy-ma-feedback--err {
   color: var(--coldy-crit-fg);
+}
+
+/* ── Border drag-resize handles (borderless flyout) ─────────────────── */
+.coldy-resize-handle {
+  position: absolute;
+  z-index: 60;
+  touch-action: none;
+  user-select: none;
+}
+
+.coldy-resize-handle--n {
+  top: 0;
+  left: 12px;
+  right: 12px;
+  height: 6px;
+  cursor: ns-resize;
+}
+
+.coldy-resize-handle--s {
+  bottom: 0;
+  left: 12px;
+  right: 12px;
+  height: 6px;
+  cursor: ns-resize;
+}
+
+.coldy-resize-handle--w {
+  left: 0;
+  top: 12px;
+  bottom: 12px;
+  width: 6px;
+  cursor: ew-resize;
+}
+
+.coldy-resize-handle--e {
+  right: 0;
+  top: 12px;
+  bottom: 12px;
+  width: 6px;
+  cursor: ew-resize;
+}
+
+.coldy-resize-handle--nw {
+  top: 0;
+  left: 0;
+  width: 12px;
+  height: 12px;
+  cursor: nwse-resize;
+  border-top-left-radius: var(--coldy-radius-panel);
+}
+
+.coldy-resize-handle--nw::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 6px;
+  height: 6px;
+  border-top: 2px solid transparent;
+  border-left: 2px solid transparent;
+  border-top-left-radius: 3px;
+  transition: border-color var(--coldy-transition-fast);
+}
+
+.coldy-resize-handle--nw:hover::after {
+  border-top-color: var(--coldy-accent);
+  border-left-color: var(--coldy-accent);
+}
+
+.coldy-resize-handle--ne {
+  top: 0;
+  right: 0;
+  width: 12px;
+  height: 12px;
+  cursor: nesw-resize;
+}
+
+.coldy-resize-handle--sw {
+  bottom: 0;
+  left: 0;
+  width: 12px;
+  height: 12px;
+  cursor: nesw-resize;
+}
+
+.coldy-resize-handle--se {
+  bottom: 0;
+  right: 0;
+  width: 12px;
+  height: 12px;
+  cursor: nwse-resize;
+}
+
+/* ── Panel scale preset & custom percentage control ─────────────────── */
+.coldy-setting-row--stack {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.coldy-scale-control {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.coldy-scale-presets {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.coldy-scale-pill {
+  border: 1px solid var(--coldy-card-border);
+  background: var(--coldy-panel-subsurface);
+  color: var(--coldy-text-secondary);
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 550;
+  padding: 4px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background var(--coldy-transition-fast), border-color var(--coldy-transition-fast), color var(--coldy-transition-fast);
+}
+
+.coldy-scale-pill:hover:not(:disabled) {
+  background: var(--coldy-btn-hover-bg);
+  color: var(--coldy-text-primary);
+}
+
+.coldy-scale-pill--active {
+  background: var(--coldy-accent-soft);
+  border-color: var(--coldy-accent);
+  color: var(--coldy-accent);
+  font-weight: 620;
+}
+
+.coldy-scale-custom {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.coldy-scale-input {
+  width: 58px;
+  border: 1px solid var(--coldy-card-border);
+  background: var(--coldy-panel-subsurface);
+  color: var(--coldy-text-primary);
+  font-family: inherit;
+  font-size: 11.5px;
+  padding: 4px 6px;
+  border-radius: 6px;
+  text-align: right;
+}
+
+.coldy-scale-unit {
+  font-size: 11.5px;
+  color: var(--coldy-text-muted);
+}
+
+.coldy-scale-apply-btn {
+  border: 1px solid var(--coldy-card-border-hover);
+  background: var(--coldy-panel-subsurface);
+  color: var(--coldy-text-primary);
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 560;
+  padding: 4px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.coldy-scale-apply-btn:hover:not(:disabled) {
+  background: var(--coldy-btn-hover-bg);
+  border-color: var(--coldy-accent);
+  color: var(--coldy-accent);
 }

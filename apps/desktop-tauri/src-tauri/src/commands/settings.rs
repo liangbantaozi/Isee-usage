@@ -574,6 +574,7 @@ pub async fn update_settings(
     let stay_awake_changed = patch.stay_awake_enabled.is_some();
     let tray_promotion_changed = patch.changes_tray_promotion();
     let tray_panel_always_on_top_changed = patch.tray_panel_always_on_top.is_some();
+    let tray_scale_changed = patch.tray_scale_percent.is_some();
     let previous_promoted = settings.promote_tray_icon;
     let previous_language = settings.ui_language;
 
@@ -618,6 +619,9 @@ pub async fn update_settings(
     }
     if tray_panel_always_on_top_changed {
         crate::shell::flyout_window::apply_always_on_top(&app, &settings);
+    }
+    if tray_scale_changed {
+        crate::shell::flyout_window::apply_scale(&app, settings.tray_scale_percent);
     }
 
     // Notify other windows (PopOut dashboard, tray, float bar) so they re-read

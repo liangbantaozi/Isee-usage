@@ -91,6 +91,10 @@ pub fn open_or_focus(
     let settings = Settings::load();
     if let Some(window) = app.get_webview_window(FLYOUT_LABEL) {
         apply_window_always_on_top(&window, settings.tray_panel_always_on_top)?;
+        let scale = f64::from(codexbar::settings::clamp_tray_scale_percent(
+            settings.tray_scale_percent,
+        )) / 100.0;
+        let _ = window.set_zoom(scale);
         if let Some((x, y)) = position {
             // Best-effort reposition before show; the subsequent show/focus
             // is what the user sees, so the position result is non-fatal.
@@ -114,9 +118,15 @@ pub fn open_or_focus(
     // from, rather than duplicating these values as independent constants
     // that could silently drift from `surface.rs`.
     let props = SurfaceMode::TrayPanel.window_properties();
+    let scale = f64::from(codexbar::settings::clamp_tray_scale_percent(
+        settings.tray_scale_percent,
+    )) / 100.0;
     let (width, height) = stored_size()
         .map(|(w, h)| (w as f64, h as f64))
-        .unwrap_or((props.width, props.height));
+        .unwrap_or_else(|| {
+            let (w, h) = scaled_default_flyout_size(settings.tray_scale_percent);
+            (w as f64, h as f64)
+        });
 
     let url = WebviewUrl::App("index.html?window=flyout".into());
 
@@ -145,6 +155,7 @@ pub fn open_or_focus(
     }
     let win = builder.build().map_err(|e| e.to_string())?;
     apply_window_always_on_top(&win, settings.tray_panel_always_on_top)?;
+    let _ = win.set_zoom(scale);
 
     // Force DWM caption dark; keep WS_THICKFRAME (resizable) like the
     // Settings window.
@@ -172,6 +183,60 @@ fn apply_window_always_on_top(window: &tauri::WebviewWindow, enabled: bool) -> R
     window
         .set_always_on_top(enabled)
         .map_err(|error| error.to_string())
+}
+
+/// Compute the default logical flyout size for a given `tray_scale_percent`.
+pub fn scaled_default_flyout_size(scale_percent: u16) -> (u32, u32) {
+    let props = SurfaceMode::TrayPanel.window_properties();
+    let scale = f64::from(codexbar::settings::clamp_tray_scale_percent(scale_percent)) / 100.0;
+    let width = (props.width * scale).round().clamp(300.0, 1200.0) as u32;
+    let height = (props.height * scale).round().clamp(360.0, 1080.0) as u32;
+    (width, height)
+}
+
+/// Persist and immediately apply a user-chosen logical size to the flyout window.
+pub fn apply_size(app: &AppHandle, width: u32, height: u32) -> Result<(), String> {
+    let width = width.clamp(300, 1200);
+    let height = height.clamp(360, 1400);
+    save_stored_size(width, height);
+    if let Some(window) = app.get_webview_window(FLYOUT_LABEL) {
+        window
+            .set_size(tauri::LogicalSize::new(f64::from(width), f64::from(height)))
+            .map_err(|e| e.to_string())?;
+        let _ = reanchor(app);
+    }
+    Ok(())
+}
+
+/// Apply `tray_scale_percent` to the flyout window: update native WebView2 zoom
+/// and resize + re-anchor the flyout proportionally (capped to monitor work area).
+pub fn apply_scale(app: &AppHandle, scale_percent: u16) {
+    let clamped = codexbar::settings::clamp_tray_scale_percent(scale_percent);
+    let scale = f64::from(clamped) / 100.0;
+    let (mut width, mut height) = scaled_default_flyout_size(clamped);
+
+    if let Some(window) = app.get_webview_window(FLYOUT_LABEL) {
+        if let Ok(Some(monitor)) = window
+            .current_monitor()
+            .or_else(|_| window.primary_monitor())
+        {
+            let dpi = window.scale_factor().unwrap_or(1.0).max(1.0);
+            let work_area = crate::shell::geometry::monitor_work_area_rect(&monitor);
+            let max_w = ((f64::from(work_area.width) / dpi).floor() as u32)
+                .saturating_sub(24)
+                .max(300);
+            let max_h = ((f64::from(work_area.height) / dpi).floor() as u32)
+                .saturating_sub(24)
+                .max(360);
+            width = width.min(max_w);
+            height = height.min(max_h);
+        }
+        let _ = window.set_zoom(scale);
+    }
+
+    if let Err(error) = apply_size(app, width, height) {
+        tracing::warn!(%error, "failed to apply flyout scale size");
+    }
 }
 
 /// Reapply the setting to the already-created flyout. The label lookup keeps
@@ -462,5 +527,13 @@ mod tests {
             tray_panel_always_on_top: true,
             ..Settings::default()
         }));
+    }
+
+    #[test]
+    fn scaled_default_flyout_size_tracks_clamped_scale_percent() {
+        assert_eq!(scaled_default_flyout_size(100), (328, 776));
+        assert_eq!(scaled_default_flyout_size(125), (410, 970));
+        assert_eq!(scaled_default_flyout_size(200), (656, 1080));
+        assert_eq!(scaled_default_flyout_size(50), (328, 776));
     }
 }

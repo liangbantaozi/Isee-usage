@@ -9,6 +9,9 @@ const tauriMocks = vi.hoisted(() => ({
   updateSettings: vi.fn(),
   dismissTrayPanel: vi.fn(),
   revealTrayPanelWindow: vi.fn(),
+  beginFlyoutGesture: vi.fn(),
+  endFlyoutGesture: vi.fn(),
+  setFlyoutSize: vi.fn(),
   openProviderDashboard: vi.fn(),
   openExternalUrl: vi.fn(),
   getAppInfo: vi.fn(),
@@ -115,6 +118,9 @@ describe("TrayPanel reset time & plan without window", () => {
     tauriMocks.updateSettings.mockResolvedValue(makeSettings());
     tauriMocks.dismissTrayPanel.mockResolvedValue(undefined);
     tauriMocks.revealTrayPanelWindow.mockResolvedValue(undefined);
+    tauriMocks.beginFlyoutGesture.mockResolvedValue(undefined);
+    tauriMocks.endFlyoutGesture.mockResolvedValue(undefined);
+    tauriMocks.setFlyoutSize.mockResolvedValue(undefined);
     tauriMocks.getAppInfo.mockResolvedValue({
       name: "IseeUsage",
       version: "0.1.0",

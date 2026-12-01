@@ -9,6 +9,9 @@ const tauriMocks = vi.hoisted(() => ({
   updateSettings: vi.fn(),
   dismissTrayPanel: vi.fn(),
   revealTrayPanelWindow: vi.fn(),
+  beginFlyoutGesture: vi.fn(),
+  endFlyoutGesture: vi.fn(),
+  setFlyoutSize: vi.fn(),
   openProviderDashboard: vi.fn(),
   openExternalUrl: vi.fn(),
   getAppInfo: vi.fn(),
@@ -193,6 +196,9 @@ describe("IseeUsage TrayPanel (Coldy UI)", () => {
     );
     tauriMocks.getCachedProviders.mockResolvedValue([]);
     tauriMocks.refreshProviders.mockResolvedValue(undefined);
+    tauriMocks.beginFlyoutGesture.mockResolvedValue(undefined);
+    tauriMocks.endFlyoutGesture.mockResolvedValue(undefined);
+    tauriMocks.setFlyoutSize.mockResolvedValue(undefined);
     tauriMocks.refreshProvidersIfStale.mockResolvedValue(undefined);
     tauriMocks.getSettingsSnapshot.mockResolvedValue(makeSettings());
     tauriMocks.updateSettings.mockImplementation((patch: Partial<SettingsSnapshot>) =>

@@ -4,6 +4,7 @@ import { useSettings } from "../hooks/useSettings";
 import { closeSettingsWindow, getAppInfo } from "../lib/tauri";
 import { ColdySnowmanIcon } from "../components/ColdySnowmanIcon";
 import { MultiAccountManager } from "../components/MultiAccountManager";
+import { PanelScaleControl } from "../components/PanelScaleControl";
 
 const REFRESH_INTERVAL_OPTIONS = [
   { value: 60, label: "每 1 分钟" },
@@ -24,7 +25,7 @@ export default function Settings({
 }) {
   const { settings, saving, error, update } = useSettings(state.settings);
   const [dataDir, setDataDir] = useState<string>(".\\data\\");
-  const [appVersion, setAppVersion] = useState<string>("0.3.2");
+  const [appVersion, setAppVersion] = useState<string>("0.3.3");
 
   useEffect(() => {
     let active = true;
@@ -122,6 +123,22 @@ export default function Settings({
               <option value="dark">深色 · 冰岛黑沙滩</option>
               <option value="auto">跟随系统</option>
             </select>
+          </div>
+
+          <div className="coldy-setting-row coldy-setting-row--stack">
+            <div>
+              <div className="coldy-setting-row__title">托盘面板比例</div>
+              <div className="coldy-setting-row__desc">
+                支持 100% ~ 200% 档位或自定义输入，修改后立即缩放托盘窗口；也可直接拖动托盘面板边缘微调
+              </div>
+            </div>
+            <PanelScaleControl
+              value={settings.trayScalePercent}
+              disabled={saving}
+              onChange={(nextPercent) =>
+                void update({ trayScalePercent: nextPercent })
+              }
+            />
           </div>
 
           <div className="coldy-setting-row">

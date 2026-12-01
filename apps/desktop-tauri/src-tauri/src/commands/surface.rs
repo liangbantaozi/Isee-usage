@@ -122,11 +122,20 @@ pub fn close_settings_window(
 /// open. The frontend calls this on genuine user drag-resizes, not on its own
 /// auto-fit resizes, so auto-fit sizes never freeze the panel.
 #[tauri::command]
-pub fn set_flyout_size(width: f64, height: f64) -> Result<(), String> {
+pub fn set_flyout_size(
+    app: tauri::AppHandle,
+    width: f64,
+    height: f64,
+    apply: Option<bool>,
+) -> Result<(), String> {
     let width = (width.round() as i64).clamp(1, i64::from(u32::MAX)) as u32;
     let height = (height.round() as i64).clamp(1, i64::from(u32::MAX)) as u32;
-    crate::shell::flyout_window::save_stored_size(width, height);
-    Ok(())
+    if apply.unwrap_or(false) {
+        crate::shell::flyout_window::apply_size(&app, width, height)
+    } else {
+        crate::shell::flyout_window::save_stored_size(width, height);
+        Ok(())
+    }
 }
 
 /// Return the remembered flyout size, if the user has manually resized it.

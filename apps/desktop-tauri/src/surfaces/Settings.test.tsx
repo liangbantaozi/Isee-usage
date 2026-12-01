@@ -147,5 +147,18 @@ describe("IseeUsage compact Settings surface", () => {
     await waitFor(() => {
       expect(tauriMocks.updateSettings).toHaveBeenCalledWith({ theme: "dark" });
     });
+
+    fireEvent.click(screen.getByRole("button", { name: "140%" }));
+    await waitFor(() => {
+      expect(tauriMocks.updateSettings).toHaveBeenCalledWith({ trayScalePercent: 140 });
+    });
+
+    fireEvent.change(screen.getByLabelText("自定义面板比例百分比"), {
+      target: { value: "135" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "应用" }));
+    await waitFor(() => {
+      expect(tauriMocks.updateSettings).toHaveBeenCalledWith({ trayScalePercent: 135 });
+    });
   });
 });

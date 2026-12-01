@@ -12,7 +12,7 @@
   - 原始 macOS 项目：[steipete/CodexBar](https://github.com/steipete/CodexBar)
 - **固定基线 Commit**：`v0.70.0`（`f0b45ed422513eaf3e58ef0e321e1b02424547be`）
 
-## 当前支持平台（v0.3.2）与后续规划
+## 当前支持平台（v0.3.3）与后续规划
 
 | 平台 | 当前状态 | 探测与接入方式 | 说明 |
 | --- | --- | --- | --- |

@@ -548,9 +548,17 @@ export function revealTrayPanelWindow(): Promise<void> {
   return invoke<void>("reveal_tray_panel_window");
 }
 
-/** Persist the user's manually-chosen flyout (Pop Out Dashboard) size. */
-export function setFlyoutSize(width: number, height: number): Promise<void> {
-  return invoke<void>("set_flyout_size", { width, height });
+/** Persist (and optionally immediately apply) the user's flyout window size. */
+export function setFlyoutSize(
+  width: number,
+  height: number,
+  apply?: boolean,
+): Promise<void> {
+  return invoke<void>("set_flyout_size", {
+    width,
+    height,
+    ...(apply === undefined ? {} : { apply }),
+  });
 }
 
 /** The remembered flyout size ([w, h]) if the user has resized it, else null. */
