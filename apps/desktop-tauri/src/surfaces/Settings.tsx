@@ -24,7 +24,7 @@ export default function Settings({
 }) {
   const { settings, saving, error, update } = useSettings(state.settings);
   const [dataDir, setDataDir] = useState<string>(".\\data\\");
-  const [appVersion, setAppVersion] = useState<string>("0.3.1");
+  const [appVersion, setAppVersion] = useState<string>("0.3.2");
 
   useEffect(() => {
     let active = true;
