@@ -1,6 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { getCurrentWindow, type ResizeDirection } from "@tauri-apps/api/window";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import type { BootstrapState, ProviderUsageSnapshot, ThemePreference } from "../types/bridge";
+
+type ResizeDirection =
+  | "East"
+  | "North"
+  | "NorthEast"
+  | "NorthWest"
+  | "South"
+  | "SouthEast"
+  | "SouthWest"
+  | "West";
 import { useProviders } from "../hooks/useProviders";
 import { useSettings } from "../hooks/useSettings";
 import { resolveTheme } from "../hooks/useTheme";
@@ -119,7 +129,7 @@ export default function TrayPanel({ state }: { state: BootstrapState }) {
   const [selectedIndex, setSelectedIndex] = useState<number>(0);
   const [settingsOpen, setSettingsOpen] = useState<boolean>(false);
   const [dataDir, setDataDir] = useState<string>(".\\data\\");
-  const [appVersion, setAppVersion] = useState<string>("0.3.3");
+  const [appVersion, setAppVersion] = useState<string>("0.3.4");
   const [lastUpdatedLabel, setLastUpdatedLabel] = useState<string>("等待刷新");
 
   const lastGoodMapRef = useRef<Map<string, ProviderUsageSnapshot>>(new Map());
